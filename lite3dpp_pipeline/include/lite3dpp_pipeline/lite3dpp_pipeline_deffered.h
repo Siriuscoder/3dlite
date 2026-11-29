@@ -37,6 +37,8 @@ namespace lite3dpp_pipeline {
 // ---------------------|-----------------------|-------------------|---------------|
 // Combine              | BlendDecalStage       | SSAO (compute)    | MainScene     |
 // Combine              | BlendDecalStage       | Lighting (compute)| MainScene     |
+// Combine              | BlendDecalStage       | SSGI + filters    | MainScene     |
+// Combine              | BlendDecalStage       | Combine (compute) | MainScene     |
 // Combine              | BlendDecalStage       | RenderPass        | MainScene     |
 // ---------------------|-----------------------|-------------------|---------------|
 // BLOOM                | BloomBuildStage       | RenderPass        | BigTri        |
@@ -51,6 +53,7 @@ namespace lite3dpp_pipeline {
         PipelineDeffered(const String &name, const String &path, Main &main);
 
         void enableSSAO(bool flag);
+        void enableSSGI(bool flag);
         void setSkyBoxEmission(float emission) override;
 
     protected:
@@ -69,22 +72,34 @@ namespace lite3dpp_pipeline {
             SceneGenerator &sceneGenerator);
         virtual void constructSSAOPass(const String &cameraName);
         virtual void constructLightComputePass(const ConfigurationReader &pipelineConfig);
+        virtual void constructSSGIPass(const String &cameraName);
+        virtual void constructCombineComputePass();
         void computeSSAO();
         void computeLighting();
+        void computeSSGI();
+        void computeCombine();
 
     protected:
 
         ComputeShader *mSSAOComputeShader = nullptr;
         ComputeShader *mSSAOFilterShader = nullptr;
         ComputeShader *mLightComputeShader = nullptr;
+        ComputeShader *mSSGIComputeShader = nullptr;
+        ComputeShader *mSSGIFilterShader = nullptr;
+        ComputeShader *mCombineComputeShader = nullptr;
         Texture *mGBufferTexture = nullptr;
         TextureImage *mSSAOTexture = nullptr;
         TextureImage *mSSAOTexture2 = nullptr;
+        TextureImage *mDiffuseTexture = nullptr;
+        TextureImage *mSpecularTexture = nullptr;
+        TextureImage *mSSGITexture = nullptr;
+        TextureImage *mSSGITexture2 = nullptr;
         RenderTarget *mGBufferPass = nullptr;
         bool mSSAOEnabled = true;
-        uint32_t ssaoComputeLocalThreadsX = 16;
-        uint32_t ssaoComputeLocalThreadsY = 16;
-        uint32_t lightComputeLocalThreadsX = 16;
-        uint32_t lightComputeLocalThreadsY = 16;
+        bool mSSGIEnabled = true;
+        uint32_t halfResComputeLocalThreadsX = 16;
+        uint32_t halfResComputeLocalThreadsY = 16;
+        uint32_t fullResComputeLocalThreadsX = 16;
+        uint32_t fullResComputeLocalThreadsY = 16;
     };
 }}

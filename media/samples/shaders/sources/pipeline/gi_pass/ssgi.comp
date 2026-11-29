@@ -1,0 +1,348 @@
+#include "samples:shaders/sources/common/common_inc.glsl"
+
+#define SSGI_RAY_COUNT   8u
+#define SSGI_RAY_STEPS  12u
+
+layout(local_size_x = LITE3D_SSAO_COMPUTE_THREADS_X, local_size_y = LITE3D_SSAO_COMPUTE_THREADS_X, local_size_z = 1) in;
+
+// GBuffer layer 0:
+// xyz = world position
+// w   = packed geometric normal
+uniform sampler2DArray GBuffer;
+
+// Must contain outgoing diffuse radiance, not irradiance.
+// Ideally direct diffuse + emissive, without probe GI.
+uniform sampler2D RadianceTexture;
+
+// RGB = SSGI irradiance
+// A   = probe fallback weight
+layout(binding = 0, rgba16f) uniform writeonly image2D SSGIOutput;
+
+uniform mat4 ViewMatrix;
+uniform mat4 Projection;
+
+// World-space camera parameters
+uniform vec3 CameraPosition;
+uniform vec3 CameraForward; // Normalized, points into scene
+
+uniform float CameraNear;
+
+// Scene-space SSGI configuration
+uniform float SSGIRadius;       // 3.0
+uniform float SSGINormalBias;   // 0.02
+uniform float SSGIStartBias;    // 0.02
+uniform float SSGIThickness;    // 0.05
+uniform float SSGIContactFade;  // 0.10
+uniform float SSGIEdgeFade;     // 0.05
+uniform float SSGIDistanceFade; // 0.80
+
+// ----------------------------------------------------------
+// GBuffer helpers
+// ----------------------------------------------------------
+bool getGBufferData(ivec2 pixelCoord, out vec3 viewPosition, out vec3 viewOriginNormal)
+{
+    vec4 data = texelFetch(GBuffer, ivec3(pixelCoord, 0), 0);
+    // check for geometry missing 
+    if (data.w == 0.0)
+    {
+        return false;
+    }
+
+    viewPosition = worldToView(data.xyz);
+    viewOriginNormal = worldToViewDir(unpackNormalFromF32(data.w));
+    return true;
+}
+
+bool getGBufferData(ivec2 pixelCoord, out vec3 viewPosition)
+{
+    vec4 data = texelFetch(GBuffer, ivec3(pixelCoord, 0), 0);
+    // check for geometry missing 
+    if (isnan(data.w))
+    {
+        return false;
+    }
+
+    viewPosition = worldToView(data.xyz);
+    return true;
+}
+
+// Select nearest visible surface from the 2x2 block.
+bool loadOrigins(ivec2 bounds, ivec2 halfPixel, out vec3 viewPosition, out vec3 viewOriginNormal)
+{
+    ivec2 base = halfPixel * 2;
+
+    bool found = false;
+    float nearestZ = -1e30;
+
+    for (int y = 0; y < 2; ++y)
+    {
+        for (int x = 0; x < 2; ++x)
+        {
+            ivec2 p = base + ivec2(x, y);
+
+            if (any(greaterThanEqual(p, bounds)))
+                continue;
+
+            vec3 sampleViewPosition, sampleViewNormal;
+            if (!getGBufferData(p, sampleViewPosition, sampleViewNormal))
+                continue;
+
+            float viewZ = sampleViewPosition.z;
+            // In OpenGL view space, visible geometry
+            // lies at negative Z. Larger Z = closer.
+            if (!found || viewZ > nearestZ)
+            {
+                found = true;
+                nearestZ = viewZ;
+                viewPosition = sampleViewPosition;
+                viewOriginNormal = sampleViewNormal;
+            }
+        }
+    }
+
+    return found;
+}
+
+bool sampleViewPositionNormal(ivec2 bounds, vec2 uv, out vec3 viewPosition, out vec3 viewNormal)
+{
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0))))
+    {
+        return false;
+    }
+
+    ivec2 pixel = ivec2(floor(uv * vec2(bounds)));
+    return getGBufferData(pixel, viewPosition, viewNormal);
+}
+
+mat3 buildBasis(vec3 n, float angle)
+{
+    vec3 up = abs(n.z) < 0.999
+        ? vec3(0.0, 0.0, 1.0)
+        : vec3(1.0, 0.0, 0.0);
+
+    vec3 t = normalize(cross(up, n));
+    vec3 b = cross(n, t);
+
+    float s = sin(angle);
+    float c = cos(angle);
+
+    vec3 tangent = t * c + b * s;
+    vec3 bitangent = cross(n, tangent);
+
+    return mat3(tangent, bitangent, n);
+}
+
+// ------------------------------------------------------------
+// Weights
+// ------------------------------------------------------------
+
+float ssgiDistanceWeight(float dist)
+{
+    float t = dist / max(SSGIRadius, 1e-5);
+
+    return 1.0 - smoothstep(
+        SSGIDistanceFade,
+        1.0,
+        t
+    );
+}
+
+float ssgiThicknessWeight(
+    float depthDifference,
+    float thickness
+)
+{
+    if (depthDifference < 0.0 ||
+        depthDifference > thickness)
+        return 0.0;
+
+    return 1.0 - smoothstep(
+        0.0,
+        thickness,
+        depthDifference
+    );
+}
+
+// ------------------------------------------------------------
+// Ray tracing
+// ------------------------------------------------------------
+
+bool ssgiTraceRay(ivec2 boundsIn, vec3 viewOrigin, vec3 viewDirection, float nearZ, out vec2 uv, out float weight)
+{
+    vec3 viewEnd = viewOrigin + viewDirection * SSGIRadius;
+
+    // clamp ray end to the camera nearZ
+    if (viewEnd.z > nearZ)
+    {
+        float tNear = (nearZ - viewOrigin.z) / (viewEnd.z - viewOrigin.z);
+        viewEnd = mix(viewOrigin, viewEnd, clamp(tNear, 0.0, 1.0));
+    }
+
+    float startDepth = -viewOrigin.z;
+    float endDepth = -viewEnd.z;
+
+    if (startDepth <= 0.0 || endDepth <= 0.0)
+        return false;
+
+    float invStartDepth = 1.0 / startDepth;
+    float invEndDepth = 1.0 / endDepth;
+
+    vec2 startUV = viewPositionToUV(viewOrigin);
+    vec2 endUV = viewPositionToUV(viewEnd);
+
+    vec2 deltaUV = endUV - startUV;
+    float rayLength = length(viewEnd - viewOrigin);
+
+    // The projected ray may be subpixel-sized.
+    if (length(deltaUV * vec2(boundsIn)) < 0.5)
+        return false;
+
+    float previousDiff = -1e20;
+
+    for (uint stepIndex = 0u; stepIndex < SSGI_RAY_STEPS; ++stepIndex)
+    {
+        // Screen-space progression.
+        float t = (float(stepIndex) + 1.0) / float(SSGI_RAY_STEPS);
+        vec2 uv = startUV + deltaUV * t;
+
+        vec3 sampleViewPos, sampleViewNormal;
+        if (!sampleViewPositionNormal(boundsIn, uv, sampleViewPos, sampleViewNormal)
+        {
+            previousDiff = -1e20;
+            continue;
+        }
+
+        // Perspective-correct interpolation of depth.
+        float invRayDepth = mix(invStartDepth, invEndDepth, t);
+        float rayDepth = 1.0 / invRayDepth;
+
+        // Positive when the ray is behind visible geometry.
+        float depthDiff = rayDepth + sampleViewPos.z;
+
+        // Perspective-correct 3D ray parameter.
+        float rayT = (t * invEndDepth) / invRayDepth;
+        float dist = rayLength * rayT;
+
+        // Approximate footprint of a full-resolution pixelCoord
+        // in view space at the current ray depth.
+        float pixelWorldSize = pixelWorldSize(rayDepth, boundsIn);
+
+        // Tolerance depends on pixelCoord size and discrete steps.
+        float thickness = max(SSGIThickness, pixelWorldSize * 2.0 + abs(endDepth - startDepth) /
+            float(SSGI_RAY_STEPS) * 0.35);
+
+        // Detect the first transition behind visible geometry.
+        if (previousDiff < 0.0 && depthDiff >= 0.0)
+        {
+            if (depthDiff > thickness)
+            {
+                // A large discontinuity is not a reliable hit.
+                previousDiff = depthDiff;
+                continue;
+            }
+
+            // Reject geometry facing away from the ray.
+            float emitterFacing = dot(sampleViewNormal, -viewDirection);
+            float facingWeight = smoothstep(0.0, 0.15, emitterFacing);
+            float thicknessWeight = ssgiThicknessWeight(depthDiff, thickness);
+            float contactWeight = smoothstep(0.0, max(SSGIContactFade, 1e-5), dist);
+
+            float weight = facingWeight * thicknessWeight * contactWeight *
+                fadeScreenEdge(uv) * ssgiDistanceWeight(dist);
+
+            uv = uv;
+            weight = clamp(weight, 0.0, 1.0);
+
+            // One hit per ray.
+            return weight > FLT_EPSILON;
+        }
+
+        previousDiff = depthDiff;
+    }
+
+    return false;
+}
+
+// ------------------------------------------------------------
+// Main
+// ------------------------------------------------------------
+
+void main()
+{
+    ivec2 pixelCoord = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 boundsOut = imageSize(SSGIOutput);
+
+    if (any(greaterThanEqual(pixelCoord, boundsOut)))
+        return;
+
+    // ------------------------------------------------------
+    // Center surface
+    // ------------------------------------------------------
+    ivec2 boundsIn = textureSize(GBuffer, 0).xy;
+    vec3 viewOriginPosition, viewOriginNormal;
+
+    if (!loadOrigins(boundsIn, pixelCoord, viewOriginPosition, viewOriginNormal))
+    {
+        imageStore(SSGIOutput, pixelCoord, vec4(0.0, 0.0, 0.0, 1.0));
+        return;
+    }
+
+    vec3 viewVec = normalize(-viewOriginPosition);
+
+    // Double sided materials support
+    float NdotV = dot(viewOriginNormal, viewVec);
+    if (NdotV < -0.12)
+    {
+        viewOriginNormal = -viewOriginNormal;
+    }
+
+    vec2 noise = vec2(
+        noiseInterleavedGradient(vec2(pixel)),
+        noiseInterleavedGradient(vec2(pixel) + vec2(boundsOut))
+    );
+
+    // Build ortogonal basis with random rotation around normal
+    float angle = noise.x * 2.0 * M_PI;
+    mat3 basis = buildBasis(viewOriginNormal, angle);
+
+    vec3 accumulatedRadiance = vec3(0.0);
+    float accumulatedVisibility = 0.0;
+    float nearZ = -getZNear();
+
+    // Small normal bias to avoid hitting the receiver itself.
+    vec3 rayOrigin = viewOriginPosition + viewOriginNormal * SSGINormalBias;
+
+    for (uint i = 0u; i < SSGI_RAY_COUNT; ++i)
+    {
+        vec2 xi = hammersleySequence(i, SSGI_RAY_COUNT);
+        // Рандомизируем только угол возвышения
+        xi.y = fract(xi.y + noise.y);
+
+        vec3 direction = normalize(basis * sampleCosineHemisphere(xi));
+        vec3 start = rayOrigin + direction * SSGIStartBias;
+
+        if (start.z >= (nearZ + FLT_EPSILON))
+            continue;
+
+        vec2 hitUV;
+        float hitWeight;
+        if (ssgiTraceRay(start, direction, nearZ, hitUV, hitWeight))
+        {
+            // Sample outgoing diffuse radiance.
+            vec3 radiance = texture(RadianceTexture, hitUV).rgb;
+            
+            accumulatedRadiance += max(radiance, vec3(0.0)) * hitWeight;
+            accumulatedVisibility += hitWeight;
+        }
+    }
+
+    // Cosine-weighted hemisphere:
+    // Irradiance = PI * mean(incoming radiance).
+    // Irradiance already divided by PI
+    vec3 irradiance = accumulatedRadiance / float(SSGI_RAY_COUNT);
+
+    // Unresolved directions are represented by SH probes.
+    float hitCoverage = clamp(accumulatedVisibility / float(SSGI_RAY_COUNT), 0.0, 1.0);
+    // Write results
+    imageStore(SSGIOutput, pixelCoord, vec4(irradiance, 1.0 - hitCoverage));
+}

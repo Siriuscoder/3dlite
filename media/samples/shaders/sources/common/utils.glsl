@@ -583,23 +583,31 @@ vec2 hammersleySequence(uint i, uint N)
     return vec2(float(i) / float(N), vdcSequence(i));
 }
 
-vec3 sampleUniformSphere(vec2 Xi)
+vec3 sampleUniformSphere(vec2 xi)
 {
-    float z = 1.0 - 2.0 * Xi.x;
-    float phi = 2.0 * M_PI * Xi.y;
+    float z = 1.0 - 2.0 * xi.x;
+    float phi = 2.0 * M_PI * xi.y;
     float r = sqrt(max(0.0, 1.0 - z * z));
 
     return vec3(r * cos(phi), r * sin(phi), z);
 }
 
+vec3 sampleCosineHemisphere(vec2 xi)
+{
+    float phi = 2.0 * M_PI * xi.x;
+    float r = sqrt(xi.y);
+
+    return vec3(cos(phi) * r, sin(phi) * r, sqrt(max(0.0, 1.0 - xi.y)));
+}
+
 // GGX NDF via importance sampling
-vec3 importanceSampleGGX(vec2 Xi, vec3 N, float roughness)
+vec3 importanceSampleGGX(vec2 xi, vec3 N, float roughness)
 {
     float alpha = roughness * roughness;
     float alpha2 = alpha * alpha;
     
-    float phi = 2.0 * M_PI * Xi.x;
-    float cosTheta = sqrt((1.0 - Xi.y) / (1.0 + (alpha2 - 1.0) * Xi.y));
+    float phi = 2.0 * M_PI * xi.x;
+    float cosTheta = sqrt((1.0 - xi.y) / (1.0 + (alpha2 - 1.0) * xi.y));
     float sinTheta = sqrt(1.0 - cosTheta * cosTheta);
     
     // from spherical coordinates to cartesian coordinates

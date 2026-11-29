@@ -106,7 +106,7 @@ float calcAttenuation(in LightSource source, in AngularInfo angular);
 // roughness: the material roughness
 //
 // The output is the sample vector towards the alignment of the specular lobe
-vec3 importanceSampleGGX(vec2 Xi, vec3 N, float roughness);
+vec3 importanceSampleGGX(vec2 xi, vec3 N, float roughness);
 
 // Hammersley sequence
 // This is a low-discrepancy sequence which can be used to generate points that are uniformly distributed
@@ -120,7 +120,8 @@ vec3 importanceSampleGGX(vec2 Xi, vec3 N, float roughness);
 vec2 hammersleySequence(uint i, uint N);
 
 // Maps a 2D uniform sample in [0, 1]^2 to a uniformly distributed direction on the unit sphere.
-vec3 sampleUniformSphere(vec2 Xi);
+vec3 sampleUniformSphere(vec2 xi);
+vec3 sampleCosineHemisphere(vec2 xi);
 
 vec3 cubeTexelToDir(ivec3 cubeCoord, ivec2 cubemapSize);
 int cubeFaceFromDir(vec3 dir);

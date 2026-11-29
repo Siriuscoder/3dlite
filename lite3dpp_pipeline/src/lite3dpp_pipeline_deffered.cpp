@@ -33,6 +33,8 @@ namespace lite3dpp_pipeline {
         constructGBufferPass(pipelineConfig, cameraName, sceneGenerator);
         constructSSAOPass(cameraName);
         constructCombinedPass(pipelineConfig, cameraName, sceneGenerator);
+        constructSSGIPass(cameraName);
+        constructCombineComputePass();
         constructBloomPass(pipelineConfig, cameraName);
     }
 
@@ -48,7 +50,17 @@ namespace lite3dpp_pipeline {
         if (mLightComputeShader && mSSAOComputeShader)
         {
             mLightComputeShader->getShaderParameters().setIntParameter("AOEnabled", flag);
+            mCombineComputeShader->getShaderParameters().setIntParameter("AOEnabled", flag);
             mSSAOEnabled = flag;
+        }
+    }
+
+    void PipelineDeffered::enableSSGI(bool flag)
+    {
+        mSSGIEnabled = flag;
+        if (mCombineComputeShader)
+        {
+            mCombineComputeShader->getShaderParameters().setIntParameter("SSGIEnabled", flag);
         }
     }
 
@@ -75,6 +87,13 @@ namespace lite3dpp_pipeline {
         mSSAOTexture = nullptr;
         mSSAOTexture2 = nullptr;
         mLightComputeShader = nullptr;
+        mSSGIComputeShader = nullptr;
+        mSSGIFilterShader = nullptr;
+        mCombineComputeShader = nullptr;
+        mDiffuseTexture = nullptr;
+        mSpecularTexture = nullptr;
+        mSSGITexture = nullptr;
+        mSSGITexture2 = nullptr;
         PipelineBase::unloadImpl();
         mCombinePass = nullptr;
     }
@@ -91,9 +110,11 @@ namespace lite3dpp_pipeline {
 
             computeSSAO();
             computeLighting();
+            computeSSGI();
+            computeCombine();
         }
 
-        // Copy the opaque combined texture only after compute lighting has finished.
+        // Copy the opaque combined texture only after the final lighting composition.
         return PipelineBase::beginSceneRender(scene, camera, params);
     }
 
@@ -107,8 +128,8 @@ namespace lite3dpp_pipeline {
         SDL_assert(mSSAOComputeShader);
         SDL_assert(mSSAOFilterShader);
 
-        const uint32_t groupsXCount = (mSSAOTexture->getWidth() + ssaoComputeLocalThreadsX - 1) / ssaoComputeLocalThreadsX;
-        const uint32_t groupsYCount = (mSSAOTexture->getHeight() + ssaoComputeLocalThreadsY - 1) / ssaoComputeLocalThreadsY;
+        const uint32_t groupsXCount = (mSSAOTexture->getWidth() + halfResComputeLocalThreadsX - 1) / halfResComputeLocalThreadsX;
+        const uint32_t groupsYCount = (mSSAOTexture->getHeight() + halfResComputeLocalThreadsY - 1) / halfResComputeLocalThreadsY;
         mSSAOComputeShader->dispatch(groupsXCount, groupsYCount, 1);
 
         // Ping-pong filtering keeps each pass's input separate from its output.
@@ -132,9 +153,45 @@ namespace lite3dpp_pipeline {
         const auto &background = mCombinePass->getPtr()->cleanColor;
         mLightComputeShader->getShaderParameters().setFloatv3Parameter("ClearColor",
             kmVec3 { background.x, background.y, background.z });
-        const uint32_t groupsXCount = (mCombinedTexture->getWidth() + lightComputeLocalThreadsX - 1) / lightComputeLocalThreadsX;
-        const uint32_t groupsYCount = (mCombinedTexture->getHeight() + lightComputeLocalThreadsY - 1) / lightComputeLocalThreadsY;
+        const uint32_t groupsXCount = (mCombinedTexture->getWidth() + fullResComputeLocalThreadsX - 1) / fullResComputeLocalThreadsX;
+        const uint32_t groupsYCount = (mCombinedTexture->getHeight() + fullResComputeLocalThreadsY - 1) / fullResComputeLocalThreadsY;
         mLightComputeShader->dispatch(groupsXCount, groupsYCount, 1);
+    }
+
+    void PipelineDeffered::computeSSGI()
+    {
+        if (!mSSGIEnabled)
+        {
+            return;
+        }
+
+        SDL_assert(mSSGIComputeShader);
+        SDL_assert(mSSGIFilterShader);
+
+        const uint32_t groupsXCount = (mSSGITexture->getWidth() + halfResComputeLocalThreadsX - 1) / halfResComputeLocalThreadsX;
+        const uint32_t groupsYCount = (mSSGITexture->getHeight() + halfResComputeLocalThreadsY - 1) / halfResComputeLocalThreadsY;
+        mSSGIComputeShader->dispatch(groupsXCount, groupsYCount, 1);
+
+        // Filter horizontally into the temporary texture, then vertically back into the SSGI texture.
+        auto &filterParameters = mSSGIFilterShader->getShaderParameters();
+        filterParameters.setIntParameter("Direction", 1);
+        filterParameters.setSamplerParameter("SSGIMap", *mSSGITexture);
+        filterParameters.setImageStoreParameter("FilteredOutput", *mSSGITexture2);
+        mSSGIFilterShader->dispatch(groupsXCount, groupsYCount, 1);
+
+        filterParameters.setIntParameter("Direction", 0);
+        filterParameters.setSamplerParameter("SSGIMap", *mSSGITexture2);
+        filterParameters.setImageStoreParameter("FilteredOutput", *mSSGITexture);
+        mSSGIFilterShader->dispatch(groupsXCount, groupsYCount, 1);
+    }
+
+    void PipelineDeffered::computeCombine()
+    {
+        SDL_assert(mCombineComputeShader);
+
+        const uint32_t groupsXCount = (mCombinedTexture->getWidth() + fullResComputeLocalThreadsX - 1) / fullResComputeLocalThreadsX;
+        const uint32_t groupsYCount = (mCombinedTexture->getHeight() + fullResComputeLocalThreadsY - 1) / fullResComputeLocalThreadsY;
+        mCombineComputeShader->dispatch(groupsXCount, groupsYCount, 1);
     }
 
     void PipelineDeffered::constructLightComputePass(const ConfigurationReader &pipelineConfig)
@@ -146,10 +203,15 @@ namespace lite3dpp_pipeline {
         stl<ConfigurationWriter>::vector lightComputeMaterialUniforms;
 
         lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
-            .set(L"Name", "outputImage")
+            .set(L"Name", "DiffuseOutput")
             .set(L"Type", "imageStore")
             .set(L"Direction", "output")
-            .set(L"TextureName", mCombinedTexture->getName()));
+            .set(L"TextureName", mDiffuseTexture->getName()));
+        lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
+            .set(L"Name", "SpecularOutput")
+            .set(L"Type", "imageStore")
+            .set(L"Direction", "output")
+            .set(L"TextureName", mSpecularTexture->getName()));
         lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
             .set(L"Name", "GBuffer")
             .set(L"TextureName", mGBufferTexture->getName())
@@ -298,14 +360,6 @@ namespace lite3dpp_pipeline {
                 .set(L"Path", mShaderPackage + ":shaders/json/lightpass.json"))
             .set(L"Uniforms", lightComputeMaterialUniforms);
 
-        auto maxLightComputeThreads = ShaderProgram::getOptimalWorkGroupSize(mCombinedTexture->getWidth(), 
-            mCombinedTexture->getHeight());
-        lightComputeLocalThreadsX = maxLightComputeThreads[0];
-        lightComputeLocalThreadsY = maxLightComputeThreads[1];
-
-        ShaderProgram::addGlobalDefinition("LITE3D_LIGHT_COMPUTE_THREADS_X", std::to_string(lightComputeLocalThreadsX));
-        ShaderProgram::addGlobalDefinition("LITE3D_LIGHT_COMPUTE_THREADS_Y", std::to_string(lightComputeLocalThreadsY));
-
         mLightComputeShader = getMain().getResourceManager().queryResourceFromJson<ComputeShader>(
             getName() + "_LightCompute.comp", lightComputeConfig.write(), this);
     }
@@ -403,6 +457,14 @@ namespace lite3dpp_pipeline {
         mCombinedTexture = getMain().getResourceManager().queryResourceFromJson<TextureImage>(
             getName() + "_" + cameraName + "_combined.texture", combinedTextureConfig.write(), this);
 
+        // SSGI samples diffuse radiance at arbitrary screen positions.
+        auto lightingTextureConfig = combinedTextureConfig;
+        lightingTextureConfig.set(L"Filtering", "Linear");
+        mDiffuseTexture = getMain().getResourceManager().queryResourceFromJson<TextureImage>(
+            getName() + "_" + cameraName + "_diffuse.texture", lightingTextureConfig.write(), this);
+        mSpecularTexture = getMain().getResourceManager().queryResourceFromJson<TextureImage>(
+            getName() + "_" + cameraName + "_specular.texture", lightingTextureConfig.write(), this);
+
         SDL_assert(mDepthTexture);
         ConfigurationWriter combinedTargetConfig;
         combinedTargetConfig.set(L"BackgroundColor", kmVec4 { 0.0f, 0.0f, 0.0f, 1.0f })
@@ -482,10 +544,12 @@ namespace lite3dpp_pipeline {
                 });
 
         const auto localThreads = ShaderProgram::getOptimalWorkGroupSize(mSSAOTexture->getWidth(), mSSAOTexture->getHeight());
-        ssaoComputeLocalThreadsX = localThreads[0];
-        ssaoComputeLocalThreadsY = localThreads[1];
-        ShaderProgram::addGlobalDefinition("LITE3D_SSAO_COMPUTE_THREADS_X", std::to_string(ssaoComputeLocalThreadsX));
-        ShaderProgram::addGlobalDefinition("LITE3D_SSAO_COMPUTE_THREADS_Y", std::to_string(ssaoComputeLocalThreadsY));
+        halfResComputeLocalThreadsX = localThreads[0];
+        halfResComputeLocalThreadsY = localThreads[1];
+        ShaderProgram::addGlobalDefinition("LITE3D_SSAO_COMPUTE_THREADS_X", std::to_string(halfResComputeLocalThreadsX));
+        ShaderProgram::addGlobalDefinition("LITE3D_SSAO_COMPUTE_THREADS_Y", std::to_string(halfResComputeLocalThreadsY));
+        ShaderProgram::addGlobalDefinition("LITE3D_SSGI_COMPUTE_THREADS_X", std::to_string(halfResComputeLocalThreadsX));
+        ShaderProgram::addGlobalDefinition("LITE3D_SSGI_COMPUTE_THREADS_Y", std::to_string(halfResComputeLocalThreadsY));
 
         mSSAOComputeShader = getMain().getResourceManager().queryResourceFromJson<ComputeShader>(
             getName() + "_" + cameraName + "_SSAO.comp", ssaoComputeConfig.write(), this);
@@ -513,5 +577,132 @@ namespace lite3dpp_pipeline {
         mSSAOFilterShader = getMain().getResourceManager().queryResourceFromJson<ComputeShader>(
             getName() + "_" + cameraName + "_SSAOFilter.comp", ssaoFilterConfig.write(), this);
         mSSAOEnabled = true;
+    }
+
+    void PipelineDeffered::constructSSGIPass(const String &cameraName)
+    {
+        ConfigurationWriter textureConfig;
+        textureConfig.set(L"TextureType", "2D")
+            .set(L"Filtering", "None")
+            .set(L"Wrapping", "ClampToEdge")
+            .set(L"Compression", false)
+            .set(L"TextureFormat", "RGBA")
+            .set(L"InternalFormat", "RGBA16F")
+            .set(L"Scale", 2);
+
+        mSSGITexture = getMain().getResourceManager().queryResourceFromJson<TextureImage>(
+            getName() + "_" + cameraName + "_SSGI.texture", textureConfig.write(), this);
+        mSSGITexture2 = getMain().getResourceManager().queryResourceFromJson<TextureImage>(
+            getName() + "_" + cameraName + "_SSGI2.texture", textureConfig.write(), this);
+
+        ConfigurationWriter computeConfig;
+        computeConfig.set(L"Program", ConfigurationWriter()
+                .set(L"Name", "SSGI.program")
+                .set(L"Path", mShaderPackage + ":shaders/json/ssgi.json"))
+            .set(L"Uniforms", stl<ConfigurationWriter>::vector {
+                ConfigurationWriter()
+                    .set(L"Name", "screenMatrix"),
+                ConfigurationWriter()
+                    .set(L"Name", "SSGIOutput")
+                    .set(L"Type", "imageStore")
+                    .set(L"Direction", "out")
+                    .set(L"TextureName", mSSGITexture->getName()),
+                ConfigurationWriter()
+                    .set(L"Name", "RadianceTexture")
+                    .set(L"Type", "sampler")
+                    .set(L"TextureName", mDiffuseTexture->getName()),
+                ConfigurationWriter()
+                    .set(L"Name", "GBuffer")
+                    .set(L"Type", "sampler")
+                    .set(L"TextureName", mGBufferTexture->getName()),
+                ConfigurationWriter()
+                    .set(L"Name", "CameraView")
+                    .set(L"Type", "m4")
+                    .set(L"Scope", "global"),
+                ConfigurationWriter()
+                    .set(L"Name", "CameraProjection")
+                    .set(L"Type", "m4")
+                    .set(L"Scope", "global"),
+                ConfigurationWriter()
+                    .set(L"Name", "Eye")
+                    .set(L"Type", "v3")
+                    .set(L"Scope", "global")
+            });
+
+        mSSGIComputeShader = getMain().getResourceManager().queryResourceFromJson<ComputeShader>(
+            getName() + "_" + cameraName + "_SSGI.comp", computeConfig.write(), this);
+
+        ConfigurationWriter filterConfig;
+        filterConfig.set(L"Program", ConfigurationWriter()
+                .set(L"Name", "SSGIFilter.program")
+                .set(L"Path", mShaderPackage + ":shaders/json/ssgi_filter.json"))
+            .set(L"Uniforms", stl<ConfigurationWriter>::vector {
+                ConfigurationWriter()
+                    .set(L"Name", "Direction")
+                    .set(L"Type", "int")
+                    .set(L"Value", 1),
+                ConfigurationWriter()
+                    .set(L"Name", "SSGIMap")
+                    .set(L"Type", "sampler")
+                    .set(L"TextureName", mSSGITexture->getName()),
+                ConfigurationWriter()
+                    .set(L"Name", "FilteredOutput")
+                    .set(L"Type", "imageStore")
+                    .set(L"Direction", "out")
+                    .set(L"TextureName", mSSGITexture2->getName())
+            });
+
+        mSSGIFilterShader = getMain().getResourceManager().queryResourceFromJson<ComputeShader>(
+            getName() + "_" + cameraName + "_SSGIFilter.comp", filterConfig.write(), this);
+    }
+
+    void PipelineDeffered::constructCombineComputePass()
+    {
+        const auto localThreads = ShaderProgram::getOptimalWorkGroupSize(mCombinedTexture->getWidth(), mCombinedTexture->getHeight());
+        fullResComputeLocalThreadsX = localThreads[0];
+        fullResComputeLocalThreadsY = localThreads[1];
+        ShaderProgram::addGlobalDefinition("LITE3D_COMBINE_COMPUTE_THREADS_X", std::to_string(fullResComputeLocalThreadsX));
+        ShaderProgram::addGlobalDefinition("LITE3D_COMBINE_COMPUTE_THREADS_Y", std::to_string(fullResComputeLocalThreadsY));
+        ShaderProgram::addGlobalDefinition("LITE3D_LIGHT_COMPUTE_THREADS_X", std::to_string(fullResComputeLocalThreadsX));
+        ShaderProgram::addGlobalDefinition("LITE3D_LIGHT_COMPUTE_THREADS_Y", std::to_string(fullResComputeLocalThreadsY));
+
+        ConfigurationWriter combineConfig;
+        combineConfig.set(L"Program", ConfigurationWriter()
+                .set(L"Name", "Combine.program")
+                .set(L"Path", mShaderPackage + ":shaders/json/combine.json"))
+            .set(L"Uniforms", stl<ConfigurationWriter>::vector {
+                ConfigurationWriter()
+                    .set(L"Name", "SSGIMap")
+                    .set(L"Type", "sampler")
+                    .set(L"TextureName", mSSGITexture->getName()),
+                ConfigurationWriter()
+                    .set(L"Name", "SSGIEnabled")
+                    .set(L"Type", "int")
+                    .set(L"Value", mSSGIEnabled ? 1 : 0),
+                ConfigurationWriter()
+                    .set(L"Name", "AOMap")
+                    .set(L"Type", "sampler")
+                    .set(L"TextureName", mSSAOTexture->getName()),
+                ConfigurationWriter()
+                    .set(L"Name", "AOEnabled")
+                    .set(L"Type", "int")
+                    .set(L"Value", mSSAOEnabled ? 1 : 0),
+                ConfigurationWriter()
+                    .set(L"Name", "DiffuseMap")
+                    .set(L"Type", "sampler")
+                    .set(L"TextureName", mDiffuseTexture->getName()),
+                ConfigurationWriter()
+                    .set(L"Name", "SpecularMap")
+                    .set(L"Type", "sampler")
+                    .set(L"TextureName", mSpecularTexture->getName()),
+                ConfigurationWriter()
+                    .set(L"Name", "outputImage")
+                    .set(L"Type", "imageStore")
+                    .set(L"Direction", "out")
+                    .set(L"TextureName", mCombinedTexture->getName())
+            });
+
+        mCombineComputeShader = getMain().getResourceManager().queryResourceFromJson<ComputeShader>(
+            getName() + "_Combine.comp", combineConfig.write(), this);
     }
 }}
