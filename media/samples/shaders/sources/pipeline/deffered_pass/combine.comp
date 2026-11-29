@@ -22,6 +22,8 @@ void main()
     // Skip unnecessary shader calls
     if (any(greaterThanEqual(pixelCoord, bounds)))
         return;
+    
+    vec2 uv = (vec2(pixelCoord) + 0.5) / vec2(bounds);
 
     Surface surface;
     if (!restoreSurface(pixelCoord, surface))
@@ -30,7 +32,6 @@ void main()
         vec3 sky = ClearColor;
 
 #ifdef LITE3D_LIGHT_PASS_SKYBOX
-        vec2 uv = (vec2(pixelCoord) + 0.5) / vec2(bounds);
         vec3 dir = UVToEnvDir(uv) * LITE3D_SKYBOX_UV_SCALE;
         sky = texture(Skybox, dir).rgb * EmissionStrength;
 #endif
@@ -42,16 +43,26 @@ void main()
     angularInfoInit(angular, surface);
 
     // Calculate indirect lighting, ambient, IBL .. 
-    SufraceLighting indirect = EvaluateIBL(surface, angular);
+    SufraceLighting probesIndirect = EvaluateIBL(surface, angular);
 
-    vec3 directDiffuse = texelFetch(DiffuseMap, pixelCoord, 0).rgb;
-    vec3 directSpecular = texelFetch(SpecularMap, pixelCoord, 0).rgb;
+    vec3 totalDiffuse = texelFetch(DiffuseMap, pixelCoord, 0).rgb;
+    vec3 totalSpecular = texelFetch(SpecularMap, pixelCoord, 0).rgb;
+
+    if (SSGIEnabled != 0)
+    {
+        vec4 ssgiIrradiance = texture(SSGIMap, uv);
+        vec3 ssgiRadiance = probesIndirect.diffuseEnergy * ssgiIrradiance.rgb * 
+            surface.material.albedo.rgb * surface.material.envDiffuse;
+
+        totalDiffuse += ssgiRadiance;
+        probesIndirect.diffuse *= ssgiIrradiance.w;
+    }
+
+    totalDiffuse += probesIndirect.diffuse;
+    totalSpecular += probesIndirect.specular;
 
     // Total sum
-    vec3 totalDiffuse = direct.diffuse + surface.material.emission.rgb;
-    vec3 totalSpecular = direct.specular;
     //vec3 total = clamp(surface.bentNormal * 0.5 + 0.5, 0.0, 1.0);
     //vec3 total = vec3(surface.ao);
-    imageStore(DiffuseOutput, pixelCoord, vec4(totalDiffuse, 1.0));
-    imageStore(SpecularOutput, pixelCoord, vec4(totalSpecular, 1.0));
+    imageStore(OutputImage, pixelCoord, vec4(totalDiffuse + totalSpecular, 1.0));
 }

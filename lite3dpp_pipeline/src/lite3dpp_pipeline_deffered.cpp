@@ -30,18 +30,20 @@ namespace lite3dpp_pipeline {
     void PipelineDeffered::constructCameraPipeline(const ConfigurationReader &pipelineConfig, const String &cameraName,
         SceneGenerator &sceneGenerator)
     {
+        createTextures(pipelineConfig, cameraName);
         constructGBufferPass(pipelineConfig, cameraName, sceneGenerator);
         constructSSAOPass(cameraName);
         constructDecalPass(pipelineConfig, cameraName, sceneGenerator);
         constructSSGIPass(cameraName);
-        constructCombineComputePass(pipelineConfig);
         constructBloomPass(pipelineConfig, cameraName);
     }
 
     void PipelineDeffered::loadFromConfigImpl(const ConfigurationReader &pipelineConfig)
     {
         PipelineBase::loadFromConfigImpl(pipelineConfig);
-        /* Create the lightpass after the main scene was loaded */
+
+        /* Create lightpass and combine shaders after the main scene has been loaded */
+        constructCombineComputePass(pipelineConfig);
         constructLightComputePass(pipelineConfig);
     }
 
@@ -173,10 +175,6 @@ namespace lite3dpp_pipeline {
     {
         SDL_assert(mLightComputeShader);
 
-        // The shader writes the background for pixels without geometry or skybox.
-        const auto &background = mCombinePass->getPtr()->cleanColor;
-        mLightComputeShader->getShaderParameters().setFloatv3Parameter("ClearColor",
-            kmVec3 { background.x, background.y, background.z });
         const uint32_t groupsXCount = (mCombinedTexture->getWidth() + fullResComputeLocalThreadsX - 1) / fullResComputeLocalThreadsX;
         const uint32_t groupsYCount = (mCombinedTexture->getHeight() + fullResComputeLocalThreadsY - 1) / fullResComputeLocalThreadsY;
         mLightComputeShader->dispatch(groupsXCount, groupsYCount, 1);
@@ -190,28 +188,33 @@ namespace lite3dpp_pipeline {
         }
 
         SDL_assert(mSSGIComputeShader);
-        SDL_assert(mSSGIFilterShader);
+        //SDL_assert(mSSGIFilterShader);
 
         const uint32_t groupsXCount = (mSSGITexture->getWidth() + halfResComputeLocalThreadsX - 1) / halfResComputeLocalThreadsX;
         const uint32_t groupsYCount = (mSSGITexture->getHeight() + halfResComputeLocalThreadsY - 1) / halfResComputeLocalThreadsY;
         mSSGIComputeShader->dispatch(groupsXCount, groupsYCount, 1);
 
         // Filter horizontally into the temporary texture, then vertically back into the SSGI texture.
-        auto &filterParameters = mSSGIFilterShader->getShaderParameters();
-        filterParameters.setIntParameter("Direction", 1);
-        filterParameters.setSamplerParameter("SSGIMap", *mSSGITexture);
-        filterParameters.setImageStoreParameter("FilteredOutput", *mSSGITexture2);
-        mSSGIFilterShader->dispatch(groupsXCount, groupsYCount, 1);
-
-        filterParameters.setIntParameter("Direction", 0);
-        filterParameters.setSamplerParameter("SSGIMap", *mSSGITexture2);
-        filterParameters.setImageStoreParameter("FilteredOutput", *mSSGITexture);
-        mSSGIFilterShader->dispatch(groupsXCount, groupsYCount, 1);
+        //auto &filterParameters = mSSGIFilterShader->getShaderParameters();
+        //filterParameters.setIntParameter("Direction", 1);
+        //filterParameters.setSamplerParameter("SSGIMap", *mSSGITexture);
+        //filterParameters.setImageStoreParameter("FilteredOutput", *mSSGITexture2);
+        //mSSGIFilterShader->dispatch(groupsXCount, groupsYCount, 1);
+//
+        //filterParameters.setIntParameter("Direction", 0);
+        //filterParameters.setSamplerParameter("SSGIMap", *mSSGITexture2);
+        //filterParameters.setImageStoreParameter("FilteredOutput", *mSSGITexture);
+        //mSSGIFilterShader->dispatch(groupsXCount, groupsYCount, 1);
     }
 
     void PipelineDeffered::computeCombine()
     {
         SDL_assert(mCombineComputeShader);
+
+                // The shader writes the background for pixels without geometry or skybox.
+        const auto &background = mCombinePass->getPtr()->cleanColor;
+        mCombineComputeShader->getShaderParameters().setFloatv3Parameter("ClearColor",
+            kmVec3 { background.x, background.y, background.z });
 
         const uint32_t groupsXCount = (mCombinedTexture->getWidth() + fullResComputeLocalThreadsX - 1) / fullResComputeLocalThreadsX;
         const uint32_t groupsYCount = (mCombinedTexture->getHeight() + fullResComputeLocalThreadsY - 1) / fullResComputeLocalThreadsY;
@@ -470,8 +473,6 @@ namespace lite3dpp_pipeline {
                     .set(L"Path", mShaderPackage + ":shaders/json/ssao.json"))
                 .set(L"Uniforms", stl<ConfigurationWriter>::vector {
                     ConfigurationWriter()
-                        .set(L"Name", "screenMatrix"),
-                    ConfigurationWriter()
                         .set(L"Name", "GTAOOutput")
                         .set(L"Type", "imageStore")
                         .set(L"Direction", "out")
@@ -534,7 +535,7 @@ namespace lite3dpp_pipeline {
     {
         ConfigurationWriter textureConfig;
         textureConfig.set(L"TextureType", "2D")
-            .set(L"Filtering", "None")
+            .set(L"Filtering", "Linear")
             .set(L"Wrapping", "ClampToEdge")
             .set(L"Compression", false)
             .set(L"TextureFormat", "RGBA")
@@ -551,8 +552,6 @@ namespace lite3dpp_pipeline {
                 .set(L"Name", "SSGI.program")
                 .set(L"Path", mShaderPackage + ":shaders/json/ssgi.json"))
             .set(L"Uniforms", stl<ConfigurationWriter>::vector {
-                ConfigurationWriter()
-                    .set(L"Name", "screenMatrix"),
                 ConfigurationWriter()
                     .set(L"Name", "SSGIOutput")
                     .set(L"Type", "imageStore")
@@ -583,28 +582,28 @@ namespace lite3dpp_pipeline {
         mSSGIComputeShader = getMain().getResourceManager().queryResourceFromJson<ComputeShader>(
             getName() + "_" + cameraName + "_SSGI.comp", computeConfig.write(), this);
 
-        ConfigurationWriter filterConfig;
-        filterConfig.set(L"Program", ConfigurationWriter()
-                .set(L"Name", "SSGIFilter.program")
-                .set(L"Path", mShaderPackage + ":shaders/json/ssgi_filter.json"))
-            .set(L"Uniforms", stl<ConfigurationWriter>::vector {
-                ConfigurationWriter()
-                    .set(L"Name", "Direction")
-                    .set(L"Type", "int")
-                    .set(L"Value", 1),
-                ConfigurationWriter()
-                    .set(L"Name", "SSGIMap")
-                    .set(L"Type", "sampler")
-                    .set(L"TextureName", mSSGITexture->getName()),
-                ConfigurationWriter()
-                    .set(L"Name", "FilteredOutput")
-                    .set(L"Type", "imageStore")
-                    .set(L"Direction", "out")
-                    .set(L"TextureName", mSSGITexture2->getName())
-            });
-
-        mSSGIFilterShader = getMain().getResourceManager().queryResourceFromJson<ComputeShader>(
-            getName() + "_" + cameraName + "_SSGIFilter.comp", filterConfig.write(), this);
+        //ConfigurationWriter filterConfig;
+        //filterConfig.set(L"Program", ConfigurationWriter()
+        //        .set(L"Name", "SSGIFilter.program")
+        //        .set(L"Path", mShaderPackage + ":shaders/json/ssgi_filter.json"))
+        //    .set(L"Uniforms", stl<ConfigurationWriter>::vector {
+        //        ConfigurationWriter()
+        //            .set(L"Name", "Direction")
+        //            .set(L"Type", "int")
+        //            .set(L"Value", 1),
+        //        ConfigurationWriter()
+        //            .set(L"Name", "SSGIMap")
+        //            .set(L"Type", "sampler")
+        //            .set(L"TextureName", mSSGITexture->getName()),
+        //        ConfigurationWriter()
+        //            .set(L"Name", "FilteredOutput")
+        //            .set(L"Type", "imageStore")
+        //            .set(L"Direction", "out")
+        //            .set(L"TextureName", mSSGITexture2->getName())
+        //    });
+//
+        //mSSGIFilterShader = getMain().getResourceManager().queryResourceFromJson<ComputeShader>(
+        //    getName() + "_" + cameraName + "_SSGIFilter.comp", filterConfig.write(), this);
     }
 
     void PipelineDeffered::constructCombineComputePass(const ConfigurationReader &pipelineConfig)
@@ -649,7 +648,23 @@ namespace lite3dpp_pipeline {
                 .set(L"TextureName", mCombinedTexture->getName()),
             ConfigurationWriter()
                 .set(L"Name", "ClearColor")
-                .set(L"Type", "v3")
+                .set(L"Type", "v3"),
+            ConfigurationWriter()
+                .set(L"Name", "CameraView")
+                .set(L"Type", "m4")
+                .set(L"Scope", "global"),
+            ConfigurationWriter()
+                .set(L"Name", "CameraProjection")
+                .set(L"Type", "m4")
+                .set(L"Scope", "global"),
+            ConfigurationWriter()
+                .set(L"Name", "Eye")
+                .set(L"Scope", "global")
+                .set(L"Type", "v3"),
+            ConfigurationWriter()
+                .set(L"Name", "GBuffer")
+                .set(L"TextureName", mGBufferTexture->getName())
+                .set(L"Type", "sampler")
         };
 
         if (pipelineConfig.has(L"SkyBox"))
@@ -666,7 +681,8 @@ namespace lite3dpp_pipeline {
                 .set(L"Type", "float"));
             ShaderProgram::addGlobalDefinition("LITE3D_LIGHT_PASS_SKYBOX", "1");
         }
-                /* IBL present, using env probe */
+        
+        /* IBL present, using env probe */
         if (mGIProbeManager)
         {
             // according to MultiRender case EnvironmentProbe texture being declared as bindless texture

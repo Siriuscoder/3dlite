@@ -3,7 +3,7 @@
 #define LITE3D_SSGI_RAY_COUNT   8u
 #define LITE3D_SSGI_RAY_STEPS  12u
 
-layout(local_size_x = LITE3D_SSAO_COMPUTE_THREADS_X, local_size_y = LITE3D_SSAO_COMPUTE_THREADS_X, local_size_z = 1) in;
+layout(local_size_x = LITE3D_SSGI_COMPUTE_THREADS_X, local_size_y = LITE3D_SSGI_COMPUTE_THREADS_X, local_size_z = 1) in;
 
 // Must contain outgoing diffuse radiance, not irradiance.
 // Ideally direct diffuse + emissive, without probe GI.
@@ -96,10 +96,10 @@ bool ssgiTraceRay(ivec2 boundsIn, vec3 viewOrigin, vec3 viewDirection, float nea
 
         // Approximate footprint of a full-resolution pixelCoord
         // in view space at the current ray depth.
-        float pixelWorldSize = pixelWorldSize(rayDepth, boundsIn);
+        vec2 pixelWorldSize = pixelWorldSize(rayDepth, boundsIn);
 
         // Tolerance depends on pixelCoord size and discrete steps.
-        float thickness = max(LITE3D_SSGI_THICKNESS, pixelWorldSize * 2.0 + abs(endDepth - startDepth) /
+        float thickness = max(LITE3D_SSGI_THICKNESS, pixelWorldSize.y * 2.0 + abs(endDepth - startDepth) /
             float(LITE3D_SSGI_RAY_STEPS) * 0.35);
 
         // Detect the first transition behind visible geometry.
@@ -169,8 +169,8 @@ void main()
     }
 
     vec2 noise = vec2(
-        noiseInterleavedGradient(vec2(pixel)),
-        noiseInterleavedGradient(vec2(pixel) + vec2(boundsOut))
+        noiseInterleavedGradient(vec2(pixelCoord)),
+        noiseInterleavedGradient(vec2(pixelCoord) + vec2(boundsOut))
     );
 
     // Build ortogonal basis with random rotation around normal
@@ -198,7 +198,7 @@ void main()
 
         vec2 hitUV;
         float hitWeight;
-        if (ssgiTraceRay(start, direction, nearZ, hitUV, hitWeight))
+        if (ssgiTraceRay(boundsIn, start, direction, nearZ, hitUV, hitWeight))
         {
             // Sample outgoing diffuse radiance.
             vec3 radiance = texture(RadianceTexture, hitUV).rgb;
