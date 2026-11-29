@@ -32,9 +32,9 @@ namespace lite3dpp_pipeline {
     {
         constructGBufferPass(pipelineConfig, cameraName, sceneGenerator);
         constructSSAOPass(cameraName);
-        constructCombinedPass(pipelineConfig, cameraName, sceneGenerator);
+        constructDecalPass(pipelineConfig, cameraName, sceneGenerator);
         constructSSGIPass(cameraName);
-        constructCombineComputePass();
+        constructCombineComputePass(pipelineConfig);
         constructBloomPass(pipelineConfig, cameraName);
     }
 
@@ -71,6 +71,30 @@ namespace lite3dpp_pipeline {
         {
             mLightComputeShader->getShaderParameters().setFloatParameter("EmissionStrength", emission);
         }
+    }
+
+    void PipelineDeffered::createTextures(const ConfigurationReader &pipelineConfig, const String &cameraName)
+    {
+        // Создание Combined текстуры
+        // Содержит промежуточные результаты HDR рендера 
+        ConfigurationWriter combinedTextureConfig;
+        combinedTextureConfig.set(L"TextureType", "2D")
+            .set(L"Filtering", "None")
+            .set(L"Wrapping", "ClampToEdge")
+            .set(L"Compression", false)
+            .set(L"TextureFormat", "RGBA")
+            .set(L"InternalFormat", "RGBA32F");
+
+        mCombinedTexture = getMain().getResourceManager().queryResourceFromJson<TextureImage>(
+            getName() + "_" + cameraName + "_combined.texture", combinedTextureConfig.write(), this);
+
+        // SSGI samples diffuse radiance at arbitrary screen positions.
+        auto lightingTextureConfig = combinedTextureConfig;
+        lightingTextureConfig.set(L"Filtering", "Linear");
+        mDiffuseTexture = getMain().getResourceManager().queryResourceFromJson<TextureImage>(
+            getName() + "_" + cameraName + "_diffuse.texture", lightingTextureConfig.write(), this);
+        mSpecularTexture = getMain().getResourceManager().queryResourceFromJson<TextureImage>(
+            getName() + "_" + cameraName + "_specular.texture", lightingTextureConfig.write(), this);
     }
 
     void PipelineDeffered::constructSkyBoxPass(const ConfigurationReader &pipelineConfig, const String &cameraName,
@@ -217,9 +241,6 @@ namespace lite3dpp_pipeline {
             .set(L"TextureName", mGBufferTexture->getName())
             .set(L"Type", "sampler"));
         lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
-            .set(L"Name", "ClearColor")
-            .set(L"Type", "v3"));
-        lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
             .set(L"Name", "Eye")
             .set(L"Scope", "global")
             .set(L"Type", "v3"));
@@ -231,54 +252,6 @@ namespace lite3dpp_pipeline {
             .set(L"Name", "CameraProjection")
             .set(L"Type", "m4")
             .set(L"Scope", "global"));
-
-        if (pipelineConfig.has(L"SkyBox"))
-        {
-            const auto skyBoxConfig = pipelineConfig.getObject(L"SkyBox");
-            lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
-                .set(L"Name", "Skybox")
-                .set(L"TextureName", getName() + "_skybox.texture")
-                .set(L"TexturePath", skyBoxConfig.getString(L"Texture"))
-                .set(L"Type", "sampler"));
-            lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
-                .set(L"Name", "EmissionStrength")
-                .set(L"Value", skyBoxConfig.getDouble(L"EmissionStrength"))
-                .set(L"Type", "float"));
-            ShaderProgram::addGlobalDefinition("LITE3D_LIGHT_PASS_SKYBOX", "1");
-        }
-
-        /* IBL present, using env probe */
-        if (mGIProbeManager)
-        {
-            // according to MultiRender case EnvironmentProbe texture being declared as bindless texture
-            if (!pipelineConfig.getBool(L"MultiRender", false))
-            {
-                lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
-                    .set(L"Name", "EnvironmentProbe")
-                    .set(L"TextureName", mGIProbeManager->getEnvProbeTexture()->getName())
-                    .set(L"Type", "sampler"));
-            }
-
-            lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
-                .set(L"Name", "EnvProbesData")
-                .set(L"SSBOName",  mGIProbeManager->getProbeBufferName())
-                .set(L"Type", "SSBO"));
-            lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
-                .set(L"Name", "BrdfLUT")
-                .set(L"TextureName", mGIProbeManager->getBrdfLUTName())
-                .set(L"Type", "sampler"));
-        }
-        else
-        {
-            if (pipelineConfig.has(L"EnvironmentTexture"))
-            {
-                lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
-                    .set(L"Name", "Environment")
-                    .set(L"TextureName", "environment.texture")
-                    .set(L"TexturePath", pipelineConfig.getString(L"EnvironmentTexture"))
-                    .set(L"Type", "sampler"));
-            }
-        }
         
         auto lightingTechType = pipelineConfig.getString(L"LightingTechnique");
         if (lightingTechType == "UBO" && mMainScene->getLightParamsBuffer())
@@ -320,17 +293,14 @@ namespace lite3dpp_pipeline {
                 .set(L"Type", "UBO"));
         }
 
-        if (mSSAOTexture)
-        {
-            lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
-                .set(L"Name", "AOMap")
-                .set(L"TextureName", mSSAOTexture->getName())
-                .set(L"Type", "sampler"));
-            lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
-                .set(L"Name", "AOEnabled")
-                .set(L"Value", mSSAOEnabled ? 1 : 0)
-                .set(L"Type", "int"));
-        }
+        lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
+            .set(L"Name", "AOMap")
+            .set(L"TextureName", mSSAOTexture->getName())
+            .set(L"Type", "sampler"));
+        lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
+            .set(L"Name", "AOEnabled")
+            .set(L"Value", mSSAOEnabled ? 1 : 0)
+            .set(L"Type", "int"));
 
         if (pipelineConfig.getBool(L"ComputeAreaLighting", false))
         {
@@ -441,31 +411,12 @@ namespace lite3dpp_pipeline {
             .set(L"RenderInstancing", pipelineConfig.getBool(L"Instancing", true)));
     }
 
-    void PipelineDeffered::constructCombinedPass(const ConfigurationReader &pipelineConfig, const String &cameraName,
+    void PipelineDeffered::constructDecalPass(const ConfigurationReader &pipelineConfig, const String &cameraName,
         SceneGenerator &sceneGenerator)
     {
-        // Создание Combined текстуры
-        // Содержит промежуточные результаты HDR рендера 
-        ConfigurationWriter combinedTextureConfig;
-        combinedTextureConfig.set(L"TextureType", "2D")
-            .set(L"Filtering", "None")
-            .set(L"Wrapping", "ClampToEdge")
-            .set(L"Compression", false)
-            .set(L"TextureFormat", "RGBA")
-            .set(L"InternalFormat", "RGBA32F");
-
-        mCombinedTexture = getMain().getResourceManager().queryResourceFromJson<TextureImage>(
-            getName() + "_" + cameraName + "_combined.texture", combinedTextureConfig.write(), this);
-
-        // SSGI samples diffuse radiance at arbitrary screen positions.
-        auto lightingTextureConfig = combinedTextureConfig;
-        lightingTextureConfig.set(L"Filtering", "Linear");
-        mDiffuseTexture = getMain().getResourceManager().queryResourceFromJson<TextureImage>(
-            getName() + "_" + cameraName + "_diffuse.texture", lightingTextureConfig.write(), this);
-        mSpecularTexture = getMain().getResourceManager().queryResourceFromJson<TextureImage>(
-            getName() + "_" + cameraName + "_specular.texture", lightingTextureConfig.write(), this);
-
         SDL_assert(mDepthTexture);
+        SDL_assert(mCombinedTexture);
+
         ConfigurationWriter combinedTargetConfig;
         combinedTargetConfig.set(L"BackgroundColor", kmVec4 { 0.0f, 0.0f, 0.0f, 1.0f })
             .set(L"Priority", static_cast<int>(RenderPassPriority::Combine))
@@ -656,7 +607,7 @@ namespace lite3dpp_pipeline {
             getName() + "_" + cameraName + "_SSGIFilter.comp", filterConfig.write(), this);
     }
 
-    void PipelineDeffered::constructCombineComputePass()
+    void PipelineDeffered::constructCombineComputePass(const ConfigurationReader &pipelineConfig)
     {
         const auto localThreads = ShaderProgram::getOptimalWorkGroupSize(mCombinedTexture->getWidth(), mCombinedTexture->getHeight());
         fullResComputeLocalThreadsX = localThreads[0];
@@ -666,41 +617,101 @@ namespace lite3dpp_pipeline {
         ShaderProgram::addGlobalDefinition("LITE3D_LIGHT_COMPUTE_THREADS_X", std::to_string(fullResComputeLocalThreadsX));
         ShaderProgram::addGlobalDefinition("LITE3D_LIGHT_COMPUTE_THREADS_Y", std::to_string(fullResComputeLocalThreadsY));
 
+        stl<ConfigurationWriter>::vector combineConfigParams = {
+            ConfigurationWriter()
+                .set(L"Name", "SSGIMap")
+                .set(L"Type", "sampler")
+                .set(L"TextureName", mSSGITexture->getName()),
+            ConfigurationWriter()
+                .set(L"Name", "SSGIEnabled")
+                .set(L"Type", "int")
+                .set(L"Value", mSSGIEnabled ? 1 : 0),
+            ConfigurationWriter()
+                .set(L"Name", "AOMap")
+                .set(L"Type", "sampler")
+                .set(L"TextureName", mSSAOTexture->getName()),
+            ConfigurationWriter()
+                .set(L"Name", "AOEnabled")
+                .set(L"Type", "int")
+                .set(L"Value", mSSAOEnabled ? 1 : 0),
+            ConfigurationWriter()
+                .set(L"Name", "DiffuseMap")
+                .set(L"Type", "sampler")
+                .set(L"TextureName", mDiffuseTexture->getName()),
+            ConfigurationWriter()
+                .set(L"Name", "SpecularMap")
+                .set(L"Type", "sampler")
+                .set(L"TextureName", mSpecularTexture->getName()),
+            ConfigurationWriter()
+                .set(L"Name", "OutputImage")
+                .set(L"Type", "imageStore")
+                .set(L"Direction", "output")
+                .set(L"TextureName", mCombinedTexture->getName()),
+            ConfigurationWriter()
+                .set(L"Name", "ClearColor")
+                .set(L"Type", "v3")
+        };
+
+        if (pipelineConfig.has(L"SkyBox"))
+        {
+            const auto skyBoxConfig = pipelineConfig.getObject(L"SkyBox");
+            combineConfigParams.emplace_back(ConfigurationWriter()
+                .set(L"Name", "Skybox")
+                .set(L"TextureName", getName() + "_skybox.texture")
+                .set(L"TexturePath", skyBoxConfig.getString(L"Texture"))
+                .set(L"Type", "sampler"));
+            combineConfigParams.emplace_back(ConfigurationWriter()
+                .set(L"Name", "EmissionStrength")
+                .set(L"Value", skyBoxConfig.getDouble(L"EmissionStrength"))
+                .set(L"Type", "float"));
+            ShaderProgram::addGlobalDefinition("LITE3D_LIGHT_PASS_SKYBOX", "1");
+        }
+                /* IBL present, using env probe */
+        if (mGIProbeManager)
+        {
+            // according to MultiRender case EnvironmentProbe texture being declared as bindless texture
+            if (!pipelineConfig.getBool(L"MultiRender", false))
+            {
+                combineConfigParams.emplace_back(ConfigurationWriter()
+                    .set(L"Name", "EnvironmentProbe")
+                    .set(L"TextureName", mGIProbeManager->getEnvProbeTexture()->getName())
+                    .set(L"Type", "sampler"));
+            }
+
+            combineConfigParams.emplace_back(ConfigurationWriter()
+                .set(L"Name", "EnvProbesData")
+                .set(L"SSBOName",  mGIProbeManager->getProbeBufferName())
+                .set(L"Type", "SSBO"));
+            combineConfigParams.emplace_back(ConfigurationWriter()
+                .set(L"Name", "BrdfLUT")
+                .set(L"TextureName", mGIProbeManager->getBrdfLUTName())
+                .set(L"Type", "sampler"));
+        }
+        else
+        {
+            if (pipelineConfig.has(L"EnvironmentTexture"))
+            {
+                combineConfigParams.emplace_back(ConfigurationWriter()
+                    .set(L"Name", "Environment")
+                    .set(L"TextureName", "environment.texture")
+                    .set(L"TexturePath", pipelineConfig.getString(L"EnvironmentTexture"))
+                    .set(L"Type", "sampler"));
+            }
+        }
+
+        if (pipelineConfig.getBool(L"MultiRender", false))
+        {
+            combineConfigParams.emplace_back(ConfigurationWriter()
+                .set(L"Name", "MultiRenderMaterialDataBuffer")
+                .set(L"SSBOName", MultiRenderMaterial::MultiRenderMaterialDataBufferName.data())
+                .set(L"Type", "SSBO"));
+        }
+
         ConfigurationWriter combineConfig;
         combineConfig.set(L"Program", ConfigurationWriter()
                 .set(L"Name", "Combine.program")
                 .set(L"Path", mShaderPackage + ":shaders/json/combine.json"))
-            .set(L"Uniforms", stl<ConfigurationWriter>::vector {
-                ConfigurationWriter()
-                    .set(L"Name", "SSGIMap")
-                    .set(L"Type", "sampler")
-                    .set(L"TextureName", mSSGITexture->getName()),
-                ConfigurationWriter()
-                    .set(L"Name", "SSGIEnabled")
-                    .set(L"Type", "int")
-                    .set(L"Value", mSSGIEnabled ? 1 : 0),
-                ConfigurationWriter()
-                    .set(L"Name", "AOMap")
-                    .set(L"Type", "sampler")
-                    .set(L"TextureName", mSSAOTexture->getName()),
-                ConfigurationWriter()
-                    .set(L"Name", "AOEnabled")
-                    .set(L"Type", "int")
-                    .set(L"Value", mSSAOEnabled ? 1 : 0),
-                ConfigurationWriter()
-                    .set(L"Name", "DiffuseMap")
-                    .set(L"Type", "sampler")
-                    .set(L"TextureName", mDiffuseTexture->getName()),
-                ConfigurationWriter()
-                    .set(L"Name", "SpecularMap")
-                    .set(L"Type", "sampler")
-                    .set(L"TextureName", mSpecularTexture->getName()),
-                ConfigurationWriter()
-                    .set(L"Name", "outputImage")
-                    .set(L"Type", "imageStore")
-                    .set(L"Direction", "out")
-                    .set(L"TextureName", mCombinedTexture->getName())
-            });
+            .set(L"Uniforms", combineConfigParams);
 
         mCombineComputeShader = getMain().getResourceManager().queryResourceFromJson<ComputeShader>(
             getName() + "_Combine.comp", combineConfig.write(), this);

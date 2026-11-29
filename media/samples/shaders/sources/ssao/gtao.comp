@@ -2,110 +2,13 @@
 
 layout(local_size_x = LITE3D_SSAO_COMPUTE_THREADS_X, local_size_y = LITE3D_SSAO_COMPUTE_THREADS_Y, local_size_z = 1) in;
 
-// Full-resolution GBuffer
-uniform sampler2DArray GBuffer;
 // Output BentNormal + AO + Linear Depth
 layout(binding = 0, rgba16f) uniform writeonly image2D GTAOOutput;
 // Main camera projection matrix
 uniform mat4 CameraProjection;
 
-// Deterministic spatial hash, used to decorrelate
-// Halton indices between neighboring pixels.
-uint hashPixel(uvec2 p)
-{
-    uint h = p.x * 0x8da6b343u;
-    h ^= p.y * 0xd8163841u;
-    h ^= h >> 13;
-    h *= 0x85ebca6bu;
-    h ^= h >> 16;
-    return h;
-}
 
-vec2 getSpatialNoise(ivec2 pixel)
-{
-    uint index = hashPixel(uvec2(pixel)) & 4095u;
-    return Halton2D(int(index) + 1);
-}
-
-// ----------------------------------------------------------
-// GBuffer helpers
-// ----------------------------------------------------------
-bool getGBufferData(ivec2 pixelCoord, out vec3 viewPosition, out vec3 viewOriginNormal)
-{
-    vec4 data = texelFetch(GBuffer, ivec3(pixelCoord, 0), 0);
-    // check for geometry missing 
-    if (data.w == 0.0)
-    {
-        return false;
-    }
-
-    viewPosition = worldToView(data.xyz);
-    viewOriginNormal = worldToViewDir(unpackNormalFromF32(data.w));
-    return true;
-}
-
-bool getGBufferData(ivec2 pixelCoord, out vec3 viewPosition)
-{
-    vec4 data = texelFetch(GBuffer, ivec3(pixelCoord, 0), 0);
-    // check for geometry missing 
-    if (isnan(data.w))
-    {
-        return false;
-    }
-
-    viewPosition = worldToView(data.xyz);
-    return true;
-}
-
-// Select nearest visible surface from the 2x2 block.
-bool loadOrigins(ivec2 bounds, ivec2 halfPixel, out ivec2 fullPixel, out vec3 viewPosition, out vec3 viewOriginNormal)
-{
-    ivec2 base = halfPixel * 2;
-
-    bool found = false;
-    float nearestZ = -1e30;
-
-    for (int y = 0; y < 2; ++y)
-    {
-        for (int x = 0; x < 2; ++x)
-        {
-            ivec2 p = base + ivec2(x, y);
-
-            if (any(greaterThanEqual(p, bounds)))
-                continue;
-
-            vec3 sampleViewPosition, sampleViewNormal;
-            if (!getGBufferData(p, sampleViewPosition, sampleViewNormal))
-                continue;
-
-            float viewZ = sampleViewPosition.z;
-            // In OpenGL view space, visible geometry
-            // lies at negative Z. Larger Z = closer.
-            if (!found || viewZ > nearestZ)
-            {
-                found = true;
-                nearestZ = viewZ;
-                viewPosition = sampleViewPosition;
-                viewOriginNormal = sampleViewNormal;
-                fullPixel = p;
-            }
-        }
-    }
-
-    return found;
-}
-
-// Full-resolution point sampling, without interpolation.
-bool sampleViewPosition(ivec2 bounds, vec2 uv, out vec3 viewPosition)
-{
-    if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0))))
-    {
-        return false;
-    }
-
-    ivec2 pixel = ivec2(floor(uv * vec2(bounds)));
-    return getGBufferData(pixel, viewPosition);
-}
+#include "samples:shaders/sources/common/trace_utils.glsl"
 
 // ----------------------------------------------------------
 // Rotation from local +Z onto the view vector.

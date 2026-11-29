@@ -65,15 +65,17 @@ namespace lite3dpp_pipeline {
             SceneGenerator &sceneGenerator) override;
         void constructSkyBoxPass(const ConfigurationReader &pipelineConfig, const String &cameraName,
             const ConfigurationWriter &mainCameraConfig) override;
+        
+        void createTextures(const ConfigurationReader &pipelineConfig, const String &cameraName);
 
         virtual void constructGBufferPass(const ConfigurationReader &pipelineConfig, const String &cameraName,
             SceneGenerator &sceneGenerator);
-        virtual void constructCombinedPass(const ConfigurationReader &pipelineConfig, const String &cameraName,
+        virtual void constructDecalPass(const ConfigurationReader &pipelineConfig, const String &cameraName,
             SceneGenerator &sceneGenerator);
         virtual void constructSSAOPass(const String &cameraName);
         virtual void constructLightComputePass(const ConfigurationReader &pipelineConfig);
         virtual void constructSSGIPass(const String &cameraName);
-        virtual void constructCombineComputePass();
+        virtual void constructCombineComputePass(const ConfigurationReader &pipelineConfig);
         void computeSSAO();
         void computeLighting();
         void computeSSGI();

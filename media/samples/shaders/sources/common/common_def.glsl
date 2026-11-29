@@ -194,3 +194,35 @@
 #ifndef LITE3D_SSAO_MAX_SAMPLES
 #define LITE3D_SSAO_MAX_SAMPLES                         36u
 #endif
+
+#ifndef LITE3D_SSGI_RAY_COUNT
+#define LITE3D_SSGI_RAY_COUNT                           8u
+#endif
+
+#ifndef LITE3D_SSGI_RAY_STEPS
+#define LITE3D_SSGI_RAY_STEPS                           12u
+#endif
+
+#ifndef LITE3D_SSGI_RADIUS
+#define LITE3D_SSGI_RADIUS                              3.0
+#endif
+
+#ifndef LITE3D_SSGI_NORMAL_BIAS
+#define LITE3D_SSGI_NORMAL_BIAS                         0.02
+#endif
+
+#ifndef LITE3D_SSGI_START_BIAS
+#define LITE3D_SSGI_START_BIAS                          0.02
+#endif
+
+#ifndef LITE3D_SSGI_THICKNESS
+#define LITE3D_SSGI_THICKNESS                           0.1
+#endif
+
+#ifndef LITE3D_SSGI_CONTACT_FADE
+#define LITE3D_SSGI_CONTACT_FADE                        0.1
+#endif
+
+#ifndef LITE3D_SSGI_DISTANCE_FADE
+#define LITE3D_SSGI_DISTANCE_FADE                       0.8
+#endif

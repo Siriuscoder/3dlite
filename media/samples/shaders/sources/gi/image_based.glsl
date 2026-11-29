@@ -372,3 +372,4 @@ SufraceLighting EvaluateIBL(in Surface surface, in AngularInfo angular)
 
     return result;
 }
+ 

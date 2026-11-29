@@ -1,14 +1,9 @@
 #include "samples:shaders/sources/common/common_inc.glsl"
 
-#define SSGI_RAY_COUNT   8u
-#define SSGI_RAY_STEPS  12u
+#define LITE3D_SSGI_RAY_COUNT   8u
+#define LITE3D_SSGI_RAY_STEPS  12u
 
 layout(local_size_x = LITE3D_SSAO_COMPUTE_THREADS_X, local_size_y = LITE3D_SSAO_COMPUTE_THREADS_X, local_size_z = 1) in;
-
-// GBuffer layer 0:
-// xyz = world position
-// w   = packed geometric normal
-uniform sampler2DArray GBuffer;
 
 // Must contain outgoing diffuse radiance, not irradiance.
 // Ideally direct diffuse + emissive, without probe GI.
@@ -18,119 +13,8 @@ uniform sampler2D RadianceTexture;
 // A   = probe fallback weight
 layout(binding = 0, rgba16f) uniform writeonly image2D SSGIOutput;
 
-uniform mat4 ViewMatrix;
-uniform mat4 Projection;
 
-// World-space camera parameters
-uniform vec3 CameraPosition;
-uniform vec3 CameraForward; // Normalized, points into scene
-
-uniform float CameraNear;
-
-// Scene-space SSGI configuration
-uniform float SSGIRadius;       // 3.0
-uniform float SSGINormalBias;   // 0.02
-uniform float SSGIStartBias;    // 0.02
-uniform float SSGIThickness;    // 0.05
-uniform float SSGIContactFade;  // 0.10
-uniform float SSGIEdgeFade;     // 0.05
-uniform float SSGIDistanceFade; // 0.80
-
-// ----------------------------------------------------------
-// GBuffer helpers
-// ----------------------------------------------------------
-bool getGBufferData(ivec2 pixelCoord, out vec3 viewPosition, out vec3 viewOriginNormal)
-{
-    vec4 data = texelFetch(GBuffer, ivec3(pixelCoord, 0), 0);
-    // check for geometry missing 
-    if (data.w == 0.0)
-    {
-        return false;
-    }
-
-    viewPosition = worldToView(data.xyz);
-    viewOriginNormal = worldToViewDir(unpackNormalFromF32(data.w));
-    return true;
-}
-
-bool getGBufferData(ivec2 pixelCoord, out vec3 viewPosition)
-{
-    vec4 data = texelFetch(GBuffer, ivec3(pixelCoord, 0), 0);
-    // check for geometry missing 
-    if (isnan(data.w))
-    {
-        return false;
-    }
-
-    viewPosition = worldToView(data.xyz);
-    return true;
-}
-
-// Select nearest visible surface from the 2x2 block.
-bool loadOrigins(ivec2 bounds, ivec2 halfPixel, out vec3 viewPosition, out vec3 viewOriginNormal)
-{
-    ivec2 base = halfPixel * 2;
-
-    bool found = false;
-    float nearestZ = -1e30;
-
-    for (int y = 0; y < 2; ++y)
-    {
-        for (int x = 0; x < 2; ++x)
-        {
-            ivec2 p = base + ivec2(x, y);
-
-            if (any(greaterThanEqual(p, bounds)))
-                continue;
-
-            vec3 sampleViewPosition, sampleViewNormal;
-            if (!getGBufferData(p, sampleViewPosition, sampleViewNormal))
-                continue;
-
-            float viewZ = sampleViewPosition.z;
-            // In OpenGL view space, visible geometry
-            // lies at negative Z. Larger Z = closer.
-            if (!found || viewZ > nearestZ)
-            {
-                found = true;
-                nearestZ = viewZ;
-                viewPosition = sampleViewPosition;
-                viewOriginNormal = sampleViewNormal;
-            }
-        }
-    }
-
-    return found;
-}
-
-bool sampleViewPositionNormal(ivec2 bounds, vec2 uv, out vec3 viewPosition, out vec3 viewNormal)
-{
-    if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0))))
-    {
-        return false;
-    }
-
-    ivec2 pixel = ivec2(floor(uv * vec2(bounds)));
-    return getGBufferData(pixel, viewPosition, viewNormal);
-}
-
-mat3 buildBasis(vec3 n, float angle)
-{
-    vec3 up = abs(n.z) < 0.999
-        ? vec3(0.0, 0.0, 1.0)
-        : vec3(1.0, 0.0, 0.0);
-
-    vec3 t = normalize(cross(up, n));
-    vec3 b = cross(n, t);
-
-    float s = sin(angle);
-    float c = cos(angle);
-
-    vec3 tangent = t * c + b * s;
-    vec3 bitangent = cross(n, tangent);
-
-    return mat3(tangent, bitangent, n);
-}
+#include "samples:shaders/sources/common/trace_utils.glsl"
 
 // ------------------------------------------------------------
 // Weights
@@ -138,38 +22,25 @@ mat3 buildBasis(vec3 n, float angle)
 
 float ssgiDistanceWeight(float dist)
 {
-    float t = dist / max(SSGIRadius, 1e-5);
-
-    return 1.0 - smoothstep(
-        SSGIDistanceFade,
-        1.0,
-        t
-    );
+    float t = dist / max(LITE3D_SSGI_RADIUS, 1e-5);
+    return 1.0 - smoothstep(LITE3D_SSGI_DISTANCE_FADE, 1.0, t);
 }
 
-float ssgiThicknessWeight(
-    float depthDifference,
-    float thickness
-)
+float ssgiThicknessWeight(float depthDifference, float thickness)
 {
-    if (depthDifference < 0.0 ||
-        depthDifference > thickness)
+    if (depthDifference < 0.0 || depthDifference > thickness)
         return 0.0;
 
-    return 1.0 - smoothstep(
-        0.0,
-        thickness,
-        depthDifference
-    );
+    return 1.0 - smoothstep(0.0, thickness, depthDifference);
 }
 
 // ------------------------------------------------------------
 // Ray tracing
 // ------------------------------------------------------------
 
-bool ssgiTraceRay(ivec2 boundsIn, vec3 viewOrigin, vec3 viewDirection, float nearZ, out vec2 uv, out float weight)
+bool ssgiTraceRay(ivec2 boundsIn, vec3 viewOrigin, vec3 viewDirection, float nearZ, out vec2 hitUV, out float hitWeight)
 {
-    vec3 viewEnd = viewOrigin + viewDirection * SSGIRadius;
+    vec3 viewEnd = viewOrigin + viewDirection * LITE3D_SSGI_RADIUS;
 
     // clamp ray end to the camera nearZ
     if (viewEnd.z > nearZ)
@@ -199,14 +70,14 @@ bool ssgiTraceRay(ivec2 boundsIn, vec3 viewOrigin, vec3 viewDirection, float nea
 
     float previousDiff = -1e20;
 
-    for (uint stepIndex = 0u; stepIndex < SSGI_RAY_STEPS; ++stepIndex)
+    for (uint stepIndex = 0u; stepIndex < LITE3D_SSGI_RAY_STEPS; ++stepIndex)
     {
         // Screen-space progression.
-        float t = (float(stepIndex) + 1.0) / float(SSGI_RAY_STEPS);
+        float t = (float(stepIndex) + 1.0) / float(LITE3D_SSGI_RAY_STEPS);
         vec2 uv = startUV + deltaUV * t;
 
         vec3 sampleViewPos, sampleViewNormal;
-        if (!sampleViewPositionNormal(boundsIn, uv, sampleViewPos, sampleViewNormal)
+        if (!sampleViewPositionNormal(boundsIn, uv, sampleViewPos, sampleViewNormal))
         {
             previousDiff = -1e20;
             continue;
@@ -228,8 +99,8 @@ bool ssgiTraceRay(ivec2 boundsIn, vec3 viewOrigin, vec3 viewDirection, float nea
         float pixelWorldSize = pixelWorldSize(rayDepth, boundsIn);
 
         // Tolerance depends on pixelCoord size and discrete steps.
-        float thickness = max(SSGIThickness, pixelWorldSize * 2.0 + abs(endDepth - startDepth) /
-            float(SSGI_RAY_STEPS) * 0.35);
+        float thickness = max(LITE3D_SSGI_THICKNESS, pixelWorldSize * 2.0 + abs(endDepth - startDepth) /
+            float(LITE3D_SSGI_RAY_STEPS) * 0.35);
 
         // Detect the first transition behind visible geometry.
         if (previousDiff < 0.0 && depthDiff >= 0.0)
@@ -245,16 +116,16 @@ bool ssgiTraceRay(ivec2 boundsIn, vec3 viewOrigin, vec3 viewDirection, float nea
             float emitterFacing = dot(sampleViewNormal, -viewDirection);
             float facingWeight = smoothstep(0.0, 0.15, emitterFacing);
             float thicknessWeight = ssgiThicknessWeight(depthDiff, thickness);
-            float contactWeight = smoothstep(0.0, max(SSGIContactFade, 1e-5), dist);
+            float contactWeight = smoothstep(0.0, max(LITE3D_SSGI_CONTACT_FADE, 1e-5), dist);
 
             float weight = facingWeight * thicknessWeight * contactWeight *
                 fadeScreenEdge(uv) * ssgiDistanceWeight(dist);
 
-            uv = uv;
-            weight = clamp(weight, 0.0, 1.0);
+            hitUV = uv;
+            hitWeight = clamp(weight, 0.0, 1.0);
 
             // One hit per ray.
-            return weight > FLT_EPSILON;
+            return hitWeight > FLT_EPSILON;
         }
 
         previousDiff = depthDiff;
@@ -278,10 +149,11 @@ void main()
     // ------------------------------------------------------
     // Center surface
     // ------------------------------------------------------
+    ivec2 centerPixel;
     ivec2 boundsIn = textureSize(GBuffer, 0).xy;
     vec3 viewOriginPosition, viewOriginNormal;
 
-    if (!loadOrigins(boundsIn, pixelCoord, viewOriginPosition, viewOriginNormal))
+    if (!loadOrigins(boundsIn, pixelCoord, centerPixel, viewOriginPosition, viewOriginNormal))
     {
         imageStore(SSGIOutput, pixelCoord, vec4(0.0, 0.0, 0.0, 1.0));
         return;
@@ -310,16 +182,16 @@ void main()
     float nearZ = -getZNear();
 
     // Small normal bias to avoid hitting the receiver itself.
-    vec3 rayOrigin = viewOriginPosition + viewOriginNormal * SSGINormalBias;
+    vec3 rayOrigin = viewOriginPosition + viewOriginNormal * LITE3D_SSGI_NORMAL_BIAS;
 
-    for (uint i = 0u; i < SSGI_RAY_COUNT; ++i)
+    for (uint i = 0u; i < LITE3D_SSGI_RAY_COUNT; ++i)
     {
-        vec2 xi = hammersleySequence(i, SSGI_RAY_COUNT);
+        vec2 xi = hammersleySequence(i, LITE3D_SSGI_RAY_COUNT);
         // Рандомизируем только угол возвышения
         xi.y = fract(xi.y + noise.y);
 
         vec3 direction = normalize(basis * sampleCosineHemisphere(xi));
-        vec3 start = rayOrigin + direction * SSGIStartBias;
+        vec3 start = rayOrigin + direction * LITE3D_SSGI_START_BIAS;
 
         if (start.z >= (nearZ + FLT_EPSILON))
             continue;
@@ -339,10 +211,10 @@ void main()
     // Cosine-weighted hemisphere:
     // Irradiance = PI * mean(incoming radiance).
     // Irradiance already divided by PI
-    vec3 irradiance = accumulatedRadiance / float(SSGI_RAY_COUNT);
+    vec3 irradiance = accumulatedRadiance / float(LITE3D_SSGI_RAY_COUNT);
 
     // Unresolved directions are represented by SH probes.
-    float hitCoverage = clamp(accumulatedVisibility / float(SSGI_RAY_COUNT), 0.0, 1.0);
+    float hitCoverage = clamp(accumulatedVisibility / float(LITE3D_SSGI_RAY_COUNT), 0.0, 1.0);
     // Write results
     imageStore(SSGIOutput, pixelCoord, vec4(irradiance, 1.0 - hitCoverage));
 }
