@@ -581,7 +581,7 @@ namespace lite3dpp_pipeline {
         Material::setFloatv3GlobalParameter("Eye", mainCamera.getWorldPosition());
         Material::setFloatm4GlobalParameter("CameraView", mainCamera.getViewMatrix());
         Material::setFloatm4GlobalParameter("CameraProjection", mainCamera.getProjMatrix());
-        Material::setIntGlobalParameter("FrameNumber", static_cast<int32_t>(getMain().getRenderStats()->framesCount));
+        Material::setIntGlobalParameter("FrameCounter", static_cast<int32_t>(getMain().getRenderStats()->framesCount));
 
         // Make a copy of the combined texture before blend stage 
         if (mCombined2Texture && params->priority == static_cast<int32_t>(RenderPassStagePriority::BlendDecalStage))

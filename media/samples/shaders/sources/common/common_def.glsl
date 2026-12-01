@@ -87,11 +87,11 @@
 #endif
 
 #ifndef LITE3D_ENV_PROBE_VISIBILITY_BIAS
-#define LITE3D_ENV_PROBE_VISIBILITY_BIAS                    1.0
+#define LITE3D_ENV_PROBE_VISIBILITY_BIAS                    0.0
 #endif
 
 #ifndef LITE3D_ENV_PROBE_VISIBILITY_MAX_SOFTNESS
-#define LITE3D_ENV_PROBE_VISIBILITY_MAX_SOFTNESS            0.5
+#define LITE3D_ENV_PROBE_VISIBILITY_MAX_SOFTNESS            5.0
 #endif
 
 #ifndef LITE3D_ENV_PROBE_PARALAX_CORRECT_COARSE_STEPS
@@ -196,7 +196,7 @@
 #endif
 
 #ifndef LITE3D_SSGI_RAY_COUNT
-#define LITE3D_SSGI_RAY_COUNT                           8u
+#define LITE3D_SSGI_RAY_COUNT                           16u
 #endif
 
 #ifndef LITE3D_SSGI_RAY_STEPS
@@ -212,11 +212,11 @@
 #endif
 
 #ifndef LITE3D_SSGI_START_BIAS
-#define LITE3D_SSGI_START_BIAS                          0.02
+#define LITE3D_SSGI_START_BIAS                          0.1
 #endif
 
 #ifndef LITE3D_SSGI_THICKNESS
-#define LITE3D_SSGI_THICKNESS                           0.1
+#define LITE3D_SSGI_THICKNESS                           1.0
 #endif
 
 #ifndef LITE3D_SSGI_CONTACT_FADE
@@ -225,4 +225,8 @@
 
 #ifndef LITE3D_SSGI_DISTANCE_FADE
 #define LITE3D_SSGI_DISTANCE_FADE                       0.8
+#endif
+
+#ifndef LITE3D_SSGI_RADIANCE_THRESHOLD
+#define LITE3D_SSGI_RADIANCE_THRESHOLD                  2.0
 #endif

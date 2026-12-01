@@ -1,8 +1,5 @@
 #include "samples:shaders/sources/common/common_inc.glsl"
 
-#define LITE3D_SSGI_RAY_COUNT   8u
-#define LITE3D_SSGI_RAY_STEPS  12u
-
 layout(local_size_x = LITE3D_SSGI_COMPUTE_THREADS_X, local_size_y = LITE3D_SSGI_COMPUTE_THREADS_X, local_size_z = 1) in;
 
 // Must contain outgoing diffuse radiance, not irradiance.
@@ -28,10 +25,22 @@ float ssgiDistanceWeight(float dist)
 
 float ssgiThicknessWeight(float depthDifference, float thickness)
 {
-    if (depthDifference < 0.0 || depthDifference > thickness)
-        return 0.0;
-
     return 1.0 - smoothstep(0.0, thickness, depthDifference);
+}
+
+vec3 softClampRadiance(vec3 radiance)
+{
+    const float threshold = LITE3D_SSGI_RADIANCE_THRESHOLD;
+
+    float luminance = dot(radiance, vec3(0.2126, 0.7152, 0.0722));
+
+    if (luminance <= threshold)
+        return radiance;
+
+    float excess = luminance - threshold;
+    float compressed = threshold + threshold * excess / (threshold + excess);
+
+    return max(radiance, vec3(0.0)) * (compressed / max(luminance, FLT_EPSILON));
 }
 
 // ------------------------------------------------------------
@@ -99,8 +108,7 @@ bool ssgiTraceRay(ivec2 boundsIn, vec3 viewOrigin, vec3 viewDirection, float nea
         vec2 pixelWorldSize = pixelWorldSize(rayDepth, boundsIn);
 
         // Tolerance depends on pixelCoord size and discrete steps.
-        float thickness = max(LITE3D_SSGI_THICKNESS, pixelWorldSize.y * 2.0 + abs(endDepth - startDepth) /
-            float(LITE3D_SSGI_RAY_STEPS) * 0.35);
+        float thickness = max(LITE3D_SSGI_THICKNESS, pixelWorldSize.y * 2.0);
 
         // Detect the first transition behind visible geometry.
         if (previousDiff < 0.0 && depthDiff >= 0.0)
@@ -118,7 +126,7 @@ bool ssgiTraceRay(ivec2 boundsIn, vec3 viewOrigin, vec3 viewDirection, float nea
             float thicknessWeight = ssgiThicknessWeight(depthDiff, thickness);
             float contactWeight = smoothstep(0.0, max(LITE3D_SSGI_CONTACT_FADE, 1e-5), dist);
 
-            float weight = facingWeight * thicknessWeight * contactWeight *
+            float weight = facingWeight * contactWeight * thicknessWeight *
                 fadeScreenEdge(uv) * ssgiDistanceWeight(dist);
 
             hitUV = uv;
@@ -168,10 +176,15 @@ void main()
         viewOriginNormal = -viewOriginNormal;
     }
 
-    vec2 noise = vec2(
-        noiseInterleavedGradient(vec2(pixelCoord)),
-        noiseInterleavedGradient(vec2(pixelCoord) + vec2(boundsOut))
-    );
+    //vec2 noise = vec2(
+    //    noiseInterleavedGradient(vec2(pixelCoord)),
+    //    noiseInterleavedGradient(vec2(pixelCoord) + vec2(37.0, 17.0))
+    //);
+
+    vec2 noise = genGoldNoise(pixelCoord);
+    
+    //vec2 noise = Halton2D((pixelCoord.x + pixelCoord.y));
+    //float noise = noiseInterleavedGradient(Halton2D(pixelCoord.x + pixelCoord.y));
 
     // Build ortogonal basis with random rotation around normal
     float angle = noise.x * 2.0 * M_PI;
@@ -191,7 +204,8 @@ void main()
         xi.y = fract(xi.y + noise.y);
 
         vec3 direction = normalize(basis * sampleCosineHemisphere(xi));
-        vec3 start = rayOrigin + direction * LITE3D_SSGI_START_BIAS;
+        // Random start point to avoid patterns 
+        vec3 start = rayOrigin + direction * (LITE3D_SSGI_START_BIAS * noise.x);
 
         if (start.z >= (nearZ + FLT_EPSILON))
             continue;
@@ -203,7 +217,7 @@ void main()
             // Sample outgoing diffuse radiance.
             vec3 radiance = texture(RadianceTexture, hitUV).rgb;
             
-            accumulatedRadiance += max(radiance, vec3(0.0)) * hitWeight;
+            accumulatedRadiance += softClampRadiance(radiance) * hitWeight;
             accumulatedVisibility += hitWeight;
         }
     }

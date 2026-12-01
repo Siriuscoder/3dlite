@@ -168,7 +168,7 @@ void main()
     // ------------------------------------------------------
     // Static Halton noise
     // ------------------------------------------------------
-    vec2 noise = getSpatialNoise(pixelCoord);
+    vec2 noise = genGoldNoise(pixelCoord);
 
     float noiseSlice = noise.x;
     float noiseSample = noise.y;

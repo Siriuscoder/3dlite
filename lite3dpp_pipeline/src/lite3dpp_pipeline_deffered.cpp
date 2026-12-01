@@ -66,12 +66,21 @@ namespace lite3dpp_pipeline {
         }
     }
 
+    void PipelineDeffered::enableProbeGI(bool flag)
+    {
+        mProbeGIEnabled = flag;
+        if (mCombineComputeShader)
+        {
+            mCombineComputeShader->getShaderParameters().setIntParameter("ProbeGIEnabled", flag);
+        }
+    }
+
     void PipelineDeffered::setSkyBoxEmission(float emission)
     {
         PipelineBase::setSkyBoxEmission(emission);
-        if (mLightComputeShader && getConfig().has(L"SkyBox"))
+        if (mCombineComputeShader && getConfig().has(L"SkyBox"))
         {
-            mLightComputeShader->getShaderParameters().setFloatParameter("EmissionStrength", emission);
+            mCombineComputeShader->getShaderParameters().setFloatParameter("EmissionStrength", emission);
         }
     }
 
@@ -132,7 +141,7 @@ namespace lite3dpp_pipeline {
             ShaderParameters::setFloatm4GlobalParameter("CameraView", mainCamera.getViewMatrix());
             ShaderParameters::setFloatm4GlobalParameter("CameraProjection", mainCamera.getProjMatrix());
             ShaderParameters::setFloatv3GlobalParameter("Eye", mainCamera.getWorldPosition());
-            ShaderParameters::setIntGlobalParameter("FrameNumber", static_cast<int32_t>(getMain().getRenderStats()->framesCount));
+            ShaderParameters::setIntGlobalParameter("FrameCounter", static_cast<int32_t>(getMain().getRenderStats()->framesCount));
 
             computeSSAO();
             computeLighting();
@@ -492,7 +501,11 @@ namespace lite3dpp_pipeline {
                     ConfigurationWriter()
                         .set(L"Name", "Eye")
                         .set(L"Scope", "global")
-                        .set(L"Type", "v3")
+                        .set(L"Type", "v3"),
+                    ConfigurationWriter()
+                        .set(L"Name", "FrameCounter")
+                        .set(L"Type", "int")
+                        .set(L"Scope", "global")
                 });
 
         const auto localThreads = ShaderProgram::getOptimalWorkGroupSize(mSSAOTexture->getWidth(), mSSAOTexture->getHeight());
@@ -576,6 +589,10 @@ namespace lite3dpp_pipeline {
                 ConfigurationWriter()
                     .set(L"Name", "Eye")
                     .set(L"Type", "v3")
+                    .set(L"Scope", "global"),
+                ConfigurationWriter()
+                    .set(L"Name", "FrameCounter")
+                    .set(L"Type", "int")
                     .set(L"Scope", "global")
             });
 
@@ -625,6 +642,10 @@ namespace lite3dpp_pipeline {
                 .set(L"Name", "SSGIEnabled")
                 .set(L"Type", "int")
                 .set(L"Value", mSSGIEnabled ? 1 : 0),
+            ConfigurationWriter()
+                .set(L"Name", "ProbeGIEnabled")
+                .set(L"Type", "int")
+                .set(L"Value", mProbeGIEnabled ? 1 : 0),
             ConfigurationWriter()
                 .set(L"Name", "AOMap")
                 .set(L"Type", "sampler")

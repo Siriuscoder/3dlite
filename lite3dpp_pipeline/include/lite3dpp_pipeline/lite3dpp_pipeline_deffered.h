@@ -54,6 +54,7 @@ namespace lite3dpp_pipeline {
 
         void enableSSAO(bool flag);
         void enableSSGI(bool flag);
+        void enableProbeGI(bool flag);
         void setSkyBoxEmission(float emission) override;
 
     protected:
@@ -99,6 +100,7 @@ namespace lite3dpp_pipeline {
         RenderTarget *mGBufferPass = nullptr;
         bool mSSAOEnabled = true;
         bool mSSGIEnabled = true;
+        bool mProbeGIEnabled = true;
         uint32_t halfResComputeLocalThreadsX = 16;
         uint32_t halfResComputeLocalThreadsY = 16;
         uint32_t fullResComputeLocalThreadsX = 16;

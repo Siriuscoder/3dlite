@@ -94,6 +94,17 @@ float sampleProbeDepth(in Material material, vec3 uv, int index)
 #endif
 }
 
+ivec2 getProbeTextureSize(in Material material)
+{
+#ifdef LITE3D_BINDLESS_TEXTURE_PIPELINE
+    return textureSize(samplerCubeArray(material.environmentProbe.textureId), 0).xy;
+#elif defined(LITE3D_ENV_PROBE_MAX)
+    return textureSize(EnvironmentProbeDepth, 0).xy;
+#else 
+    return ivec2(0);
+#endif
+}
+
 vec3 computeDominantSpecularDirection(in Surface surface, in AngularInfo angular)
 {
     // frostbite/epic dominant direction - biases toward normal as roughness increases
@@ -156,7 +167,8 @@ float normalWeight(vec3 N, vec3 toProbe)
     return mix(0.1, 1.0, weight);
 }
 
-float visibilityWeight(in Material material, vec3 fragPos, vec3 fromProbeToFrag, int probeIndex)
+float visibilityWeight(in Material material, vec3 fragPos, vec3 fromProbeToFrag, 
+    vec3 fromProbeToFragDir, ivec2 depthSize, int probeIndex)
 {
     // Глубина вдоль оптической оси cubemap-грани
     float fragmentZ = max(
@@ -167,16 +179,36 @@ float visibilityWeight(in Material material, vec3 fragPos, vec3 fromProbeToFrag,
     if (fragmentZ < LITE3D_ENV_PROBE_ZNEAR || fragmentZ > LITE3D_ENV_PROBE_ZFAR)
         return 0.0;
 
-    // Sample depth cubemap
-    float storedDepth = sampleProbeDepth(material, fromProbeToFrag, probeIndex);
-    // Both depths represent distances along the face forward axis
-    float storedZ = linearizeDepth(storedDepth, LITE3D_ENV_PROBE_ZNEAR, LITE3D_ENV_PROBE_ZFAR);
+    vec3 up = abs(fromProbeToFragDir.y) < 0.99
+        ? vec3(0.0, 1.0, 0.0)
+        : vec3(1.0, 0.0, 0.0);
 
-    float bias     = LITE3D_ENV_PROBE_VISIBILITY_BIAS;
-    float softness = max(LITE3D_ENV_PROBE_VISIBILITY_MAX_SOFTNESS, fragmentZ * 0.15);
+    vec3 tangent = normalize(cross(up, fromProbeToFragDir));
+    vec3 bitangent = cross(fromProbeToFragDir, tangent);
 
-    float delta = max(fragmentZ - storedZ - bias, 0.0);
-    return exp(-delta / max(softness, 0.001));
+    // Use huge kernel to achive soft shadowing 
+    float radius = 6.0 / float(depthSize.x);
+    float visibility = 0.0;
+
+    // Do PCF sample 3x3 of depth probe map 
+    for (int y = -1; y <= 1; ++y)
+    {
+        for (int x = -1; x <= 1; ++x)
+        {
+            vec3 sampleDir = fromProbeToFragDir + tangent * (float(x) * radius) + bitangent * (float(y) * radius);
+            // Sample depth cubemap
+            float storedDepth = sampleProbeDepth(material, sampleDir, probeIndex);
+
+            // Both depths represent distances along the face forward axis
+            float storedZ = linearizeDepth(storedDepth, LITE3D_ENV_PROBE_ZNEAR, LITE3D_ENV_PROBE_ZFAR);
+
+            float delta = max(fragmentZ - storedZ - LITE3D_ENV_PROBE_VISIBILITY_BIAS, 0.0);
+            float dS = delta / max(LITE3D_ENV_PROBE_VISIBILITY_MAX_SOFTNESS, FLT_EPSILON);
+            visibility += 1.0 / (1.0 + dS * dS);
+        }
+    }
+
+    return visibility / 9.0;
 }
 
 #include "samples:shaders/sources/gi/paralax_correction.glsl"
@@ -248,6 +280,7 @@ SufraceLighting EvaluateIBL(in Surface surface, in AngularInfo angular)
             float totalDWeight = FLT_EPSILON;
             float totalSWeight = FLT_EPSILON;
             vec3 totalSpecular = vec3(0.0);
+            ivec2 probeTextureSize = getProbeTextureSize(surface.material);
 
             vec4 radianceSH[LITE3D_SH_COEFFS] = {
                 vec4(0.0), 
@@ -286,7 +319,8 @@ SufraceLighting EvaluateIBL(in Surface surface, in AngularInfo angular)
 
                 vec3 fromProbeToFragDir = normalize(fromProbeToFrag);
                 float nW = normalWeight(surface.normal, -fromProbeToFragDir);
-                float vW = visibilityWeight(surface.material, surface.wv, fromProbeToFrag, p);
+                float vW = visibilityWeight(surface.material, surface.wv, fromProbeToFrag, 
+                    fromProbeToFragDir, probeTextureSize, p);
 
 #ifdef LITE3D_EVALUATE_IBL_DIFFUSE
                 if (hasFlag(probe.flags, LITE3D_ENV_PROBE_FLAG_IRRADIANCE))

@@ -27,6 +27,8 @@ static const char *helpString =
     "Press '-' to decrese brightness\n"
     "Press 'l' to enable/disable flashlight\n"
     "Press 'u' to enable/disable SSAO\n"
+    "Press 'i' to enable/disable SSGI\n"
+    "Press 'p' to enable/disable probe GI\n"
     "Press 'r' to enable/disable night mode\n"
     "Press 'e' to enable/disable sun rotation\n"
     "Press 't' to enable/disable lamps\n"
@@ -123,14 +125,14 @@ public:
             //mPipeline->getGIProbeManager()->rebuild();
         }
 
-        auto sponzaStatic = mPipeline->getMainScene().getObject("Sponza");
-        for (const auto &node : sponzaStatic->getNodes())
-        {
-            if (node.first.starts_with("Knight"))
-            {
-                node.second->rotateY(0.02 * deltaRetard);
-            }
-        }
+        //auto sponzaStatic = mPipeline->getMainScene().getObject("Sponza");
+        //for (const auto &node : sponzaStatic->getNodes())
+        //{
+        //    if (node.first.starts_with("Knight"))
+        //    {
+        //        node.second->rotateY(0.02 * deltaRetard);
+        //    }
+        //}
     }
 
     void addFlashlight()
@@ -169,6 +171,18 @@ public:
                 static bool ssaoEnabled = true;
                 ssaoEnabled = !ssaoEnabled;
                 mPipeline->enableSSAO(ssaoEnabled);
+            }
+            else if (e->key.keysym.sym == SDLK_i)
+            {
+                static bool ssgiEnabled = true;
+                ssgiEnabled = !ssgiEnabled;
+                mPipeline->enableSSGI(ssgiEnabled);
+            }
+            else if (e->key.keysym.sym == SDLK_p)
+            {
+                static bool probeGIEnabled = true;
+                probeGIEnabled = !probeGIEnabled;
+                mPipeline->enableProbeGI(probeGIEnabled);
             }
             else if (e->key.keysym.sym == SDLK_r)
             {
@@ -245,4 +259,3 @@ int main(int agrc, char *args[])
     lite3dpp::samples::SampleSponza sample;
     return sample.start("sponza/config/config.json");
 }
-

@@ -2,7 +2,7 @@
 // xyz = world position
 // w   = packed geometric normal
 uniform sampler2DArray GBuffer;
-
+uniform int FrameCounter;
 // ----------------------------------------------------------
 // GBuffer helpers
 // ----------------------------------------------------------
@@ -110,4 +110,31 @@ mat3 buildBasis(vec3 n, float angle)
     vec3 bitangent = cross(n, tangent);
 
     return mat3(tangent, bitangent, n);
+}
+
+float hashUint(uint x)
+{
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+
+    return float(x) * (1.0 / 4294967296.0);
+}
+
+vec2 genGoldNoise(ivec2 pixelCoord)
+{
+    float seed = hashUint(uint(FrameCounter));
+
+    return vec2(
+        goldNoise(vec2(pixelCoord) + vec2(1000.0, 2000.0) * seed),
+        goldNoise(vec2(pixelCoord) + vec2(2000.0, 3000.0) * seed)
+    );
+}
+
+vec2 getHaltonNoise(ivec2 pixelCoord)
+{
+    float seed = hashUint(uint(FrameCounter));
+    return Halton2D(pixelCoord.x + pixelCoord.y + int(5000.0 * seed));
 }

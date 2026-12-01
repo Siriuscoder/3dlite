@@ -76,7 +76,7 @@ void main()
     float bias = mix(0.01, 0.1, angleFactor * angleFactor);
 
     // Get pseudo-random angle
-    float noise = noiseInterleavedGradient(vec2(pixelCoord));
+    float noise = genGoldNoise(pixelCoord).x;
     float angle = noise * 2.0 * M_PI;
 
     // Compute tangens-space to view-space basis based on random angle
