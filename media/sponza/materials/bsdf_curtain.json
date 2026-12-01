@@ -1,0 +1,116 @@
+{
+  "AlbedoTexture": {
+    "Name":"<Albedo>"
+  },
+  "RoughnessMetallicTexture": {
+    "Name":"<Specular>"
+  },
+  "NormalRGBTexture": {
+    "Name":"<Normal>"
+  },
+  "EnvDiffuse": {
+    "Value": 1.0
+  },
+  "EnvSpecular": {
+    "Value": 1.0
+  },
+  "Sheen": {
+    "Value": 0.95
+  },
+  "NormalScale": {
+    "Value": [1.0, -1.0, 1.0, 1.0]
+  },
+  "EnvironmentProbeTexture": {
+    "Probe": "SponzaDeffered_PrefilteredEnvironmentProbes.texture",
+    "ProbeDepth": "SponzaDeffered_EnvironmentProbesDepth.texture"
+  },
+
+  "Passes":[
+    {
+      "Pass": 1,
+      "Program":{
+        "Name":"depth.program",
+        "Path":"sponza:shaders/json/depth.json"
+      },
+      "DoubleSided": true,
+      "Uniforms":[
+        {
+          "Name": "projViewMatrix"
+        }
+      ]
+    },
+    {
+      "Pass": 2,
+      "Program":{
+        "Name":"bsdf_prepare.program",
+        "Path":"sponza:shaders/json/bsdf_prepare.json"
+      },
+      "DoubleSided": true,
+      "Uniforms":[
+        {
+          "Name": "projViewMatrix"
+        }
+      ]
+    },
+    {
+      "Pass": 3,
+      "Program":{
+        "Name":"shadow.program",
+        "Path":"sponza:shaders/json/shadow.json"
+      },
+      "DoubleSided": true,
+      "Uniforms":[
+        {
+          "Name":"ShadowMatrix",
+          "UBOName":"SponzaDeffered_ShadowMatrixBuffer",
+          "Type":"UBO"
+        },
+        {
+          "Name": "ShadowIndex",
+          "UBOName": "SponzaDeffered_ShadowIndexBuffer",
+          "Type": "UBO"
+        }
+      ]
+    },
+    {
+      "Pass": 4,
+      "Program":{
+        "Name":"env_probe.program",
+        "Path":"sponza:shaders/json/env_probe.json"
+      },
+      "DoubleSided": true,
+      "Uniforms":[
+        {
+          "Name":"LightSources",
+          "UBOName": "SponzaDeffered_MainScene_lightingBufferObject",
+          "Type":"UBO"
+        },
+        {
+          "Name":"LightIndexes",
+          "UBOName": "SponzaDeffered_MainScene_lightingIndexBuffer",
+          "Type":"UBO"
+        },
+        {
+          "Name":"ShadowMaps",
+          "TextureName":"SponzaDeffered_ShadowMap.texture",
+          "Type":"sampler"
+        },
+        {
+          "Name": "ShadowMatrix",
+          "UBOName": "SponzaDeffered_ShadowMatrixBuffer",
+          "Type": "UBO"
+        },
+        {
+          "Name":"EnvProbesData",
+          "SSBOName":"SponzaDeffered_EnvProbesData",
+          "Type":"SSBO"
+        },
+        {
+          "Name":"EnvProbesIndex",
+          "UBOName":"SponzaDeffered_EnvProbesIndex",
+          "Type":"UBO"
+        }
+      ]
+    }
+  ]
+}

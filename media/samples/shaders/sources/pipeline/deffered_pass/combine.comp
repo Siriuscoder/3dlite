@@ -1,0 +1,74 @@
+#include "samples:shaders/sources/common/common_inc.glsl"
+
+layout(local_size_x = LITE3D_LIGHT_COMPUTE_THREADS_X, local_size_y = LITE3D_LIGHT_COMPUTE_THREADS_Y, local_size_z = 1) in;
+layout(binding = 0, rgba32f) uniform writeonly image2D OutputImage;
+
+uniform int SSGIEnabled;
+uniform int ProbeGIEnabled;
+uniform sampler2D SSGIMap;
+uniform sampler2D DiffuseMap;
+uniform sampler2D SpecularMap;
+uniform samplerCube Skybox;
+uniform float EmissionStrength;
+uniform vec3 ClearColor;
+
+/* Indirect lighting */
+SufraceLighting EvaluateIBL(in Surface surface, in AngularInfo angular);
+
+void main()
+{
+    const ivec2 pixelCoord = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 bounds = ivec2(imageSize(OutputImage).xy);
+
+    // Skip unnecessary shader calls
+    if (any(greaterThanEqual(pixelCoord, bounds)))
+        return;
+    
+    vec2 uv = (vec2(pixelCoord) + 0.5) / vec2(bounds);
+
+    Surface surface;
+    if (!restoreSurface(pixelCoord, surface))
+    {
+        // Not a geometry
+        vec3 sky = ClearColor;
+
+#ifdef LITE3D_LIGHT_PASS_SKYBOX
+        vec3 dir = UVToEnvDir(uv) * LITE3D_SKYBOX_UV_SCALE;
+        sky = texture(Skybox, dir).rgb * EmissionStrength;
+#endif
+        imageStore(OutputImage, pixelCoord, vec4(sky, 1.0));
+        return;
+    }
+
+    AngularInfo angular;
+    angularInfoInit(angular, surface);
+
+    // Calculate indirect lighting using GI probes .. 
+    SufraceLighting probesIndirect = SufraceLighting(vec3(1.0), vec3(0.0), vec3(0.0));
+    if (ProbeGIEnabled != 0)
+    {
+        probesIndirect = EvaluateIBL(surface, angular);
+    }
+
+    vec3 totalDiffuse = texelFetch(DiffuseMap, pixelCoord, 0).rgb;
+    vec3 totalSpecular = texelFetch(SpecularMap, pixelCoord, 0).rgb;
+
+    if (SSGIEnabled != 0)
+    {
+        vec4 ssgiIrradiance = texture(SSGIMap, uv);
+        vec3 ssgiRadiance = probesIndirect.diffuseEnergy * ssgiIrradiance.rgb * 
+            surface.material.albedo.rgb * surface.material.envDiffuse;
+
+        totalDiffuse += ssgiRadiance;
+        probesIndirect.diffuse *= ssgiIrradiance.w;
+    }
+
+    totalDiffuse += probesIndirect.diffuse;
+    totalSpecular += probesIndirect.specular;
+    //totalDiffuse = vec3(surface.ao);
+
+    // Total sum
+    //vec3 total = clamp(surface.bentNormal * 0.5 + 0.5, 0.0, 1.0);
+    //vec3 total = vec3(surface.ao);
+    imageStore(OutputImage, pixelCoord, vec4(totalDiffuse + totalSpecular, 1.0));
+}
