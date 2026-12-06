@@ -24,12 +24,38 @@
 #include <lite3d/lite3d_texture_unit.h>
 #include <lite3d/lite3d_texture_dds.h>
 
-#define DDS_PF_DXT1 0x1
-#define DDS_PF_DXT3 0x3
-#define DDS_PF_DXT5 0x5
-#define DDS_PF_RXGB 0x6 // Doom3 normal maps
-#define DDS_PF_BC4  0x7 // 3DC/BC4
-#define DDS_PF_BC5  0x8 // 3DC/BC5
+#define DDS_PF_DXT1             0x1
+#define DDS_PF_DXT3             0x3
+#define DDS_PF_DXT5             0x5
+#define DDS_PF_RXGB             0x6 // Doom3 normal maps
+#define DDS_PF_BC4              0x7 // 3DC/BC4
+#define DDS_PF_BC5              0x8 // 3DC/BC5
+#define DDS_PF_BC4_SNORM        0x9
+#define DDS_PF_BC5_SNORM        0xa
+#define DDS_PF_BC7              0xb
+
+enum
+{
+    DDS_DXGI_BC1_UNORM =        71,
+    DDS_DXGI_BC1_UNORM_SRGB =   72,
+    DDS_DXGI_BC2_UNORM =        74,
+    DDS_DXGI_BC2_UNORM_SRGB =   75,
+    DDS_DXGI_BC3_UNORM =        77,
+    DDS_DXGI_BC3_UNORM_SRGB =   78,
+    DDS_DXGI_BC4_UNORM =        80,
+    DDS_DXGI_BC4_SNORM =        81,
+    DDS_DXGI_BC5_UNORM =        83,
+    DDS_DXGI_BC5_SNORM =        84,
+    DDS_DXGI_BC7_UNORM =        98,
+    DDS_DXGI_BC7_UNORM_SRGB =   99
+};
+
+#define DDS_DIMENSION_TEXTURE1D 2
+#define DDS_DIMENSION_TEXTURE2D 3
+#define DDS_DIMENSION_TEXTURE3D 4
+#define DDS_MISC_TEXTURECUBE    0x4
+#define DDS_ALPHA_MODE_MASK     0x7
+#define DDS_ALPHA_MODE_OPAQUE   0x3
 
 #define DDS_CAPS                0x00000001L
 #define DDS_HEIGHT              0x00000002L
@@ -106,6 +132,15 @@ typedef struct lite3d_dds_head
     uint32_t    ddsCaps1, ddsCaps2, ddsCaps3, ddsCaps4; // direct draw surface capabilities
     uint32_t    TextureStage;
 } lite3d_dds_head;
+
+typedef struct lite3d_dds_head_dx10
+{
+    uint32_t DXGIFormat;
+    uint32_t ResourceDimension;
+    uint32_t MiscFlag;
+    uint32_t ArraySize;
+    uint32_t MiscFlags2;
+} lite3d_dds_head_dx10;
 #pragma pack(pop)
 
 static const char *lite3d_dds_get_format_string(int compFormat)
@@ -121,9 +156,15 @@ static const char *lite3d_dds_get_format_string(int compFormat)
         case DDS_PF_RXGB:
             return "RXGB";
         case DDS_PF_BC4:
-            return "3DC/BC4";
+            return "BC4_UNORM";
         case DDS_PF_BC5:
-            return "3DC/BC5";
+            return "BC5_UNORM";
+        case DDS_PF_BC4_SNORM:
+            return "BC4_SNORM";
+        case DDS_PF_BC5_SNORM:
+            return "BC5_SNORM";
+        case DDS_PF_BC7:
+            return "BC7";
     }
 
     return "Unknown";
@@ -169,7 +210,106 @@ static int lite3d_check_dds_head(const struct lite3d_dds_head *head)
     return LITE3D_TRUE;
 }
 
-static size_t lite3d_read_and_validate_dds_head(const uint8_t *buffer, size_t size, struct lite3d_dds_head *head, int *compFormat)
+static int lite3d_read_dds_dx10(const lite3d_dds_head_dx10 *dx10, lite3d_dds_head *head,
+    int *compFormat, int8_t *srgb)
+{
+    if (dx10->ArraySize != 1)
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: DDS arrays are not supported, array size: %u",
+            LITE3D_CURRENT_FUNCTION, dx10->ArraySize);
+        return LITE3D_FALSE;
+    }
+
+    head->ddsCaps2 &= ~(DDS_VOLUME | DDS_CUBEMAP);
+    for (int i = 0; i < DDS_CUBEMAP_SIDES; ++i)
+        head->ddsCaps2 &= ~CubemapDirections[i];
+
+    switch (dx10->ResourceDimension)
+    {
+        case DDS_DIMENSION_TEXTURE1D:
+            if (head->Height != 1 || (dx10->MiscFlag & DDS_MISC_TEXTURECUBE))
+                return LITE3D_FALSE;
+            head->Depth = 1;
+            break;
+        case DDS_DIMENSION_TEXTURE2D:
+            head->Depth = 1;
+            if (dx10->MiscFlag & DDS_MISC_TEXTURECUBE)
+            {
+                if (head->Width != head->Height)
+                    return LITE3D_FALSE;
+                head->ddsCaps1 |= DDS_COMPLEX;
+                head->ddsCaps2 |= DDS_CUBEMAP;
+                for (int i = 0; i < DDS_CUBEMAP_SIDES; ++i)
+                    head->ddsCaps2 |= CubemapDirections[i];
+            }
+            break;
+        case DDS_DIMENSION_TEXTURE3D:
+            if (!(head->Flags & DDS_DEPTH) || !head->Depth || (dx10->MiscFlag & DDS_MISC_TEXTURECUBE))
+                return LITE3D_FALSE;
+            head->ddsCaps2 |= DDS_VOLUME;
+            break;
+        default:
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: Unsupported DDS resource dimension: %u",
+                LITE3D_CURRENT_FUNCTION, dx10->ResourceDimension);
+            return LITE3D_FALSE;
+    }
+
+    switch (dx10->DXGIFormat)
+    {
+        case DDS_DXGI_BC1_UNORM_SRGB:
+        case DDS_DXGI_BC2_UNORM_SRGB:
+        case DDS_DXGI_BC3_UNORM_SRGB:
+        case DDS_DXGI_BC7_UNORM_SRGB:
+            *srgb = LITE3D_TRUE;
+            break;
+    }
+
+    switch (dx10->DXGIFormat)
+    {
+        case DDS_DXGI_BC1_UNORM:
+        case DDS_DXGI_BC1_UNORM_SRGB:
+            *compFormat = DDS_PF_DXT1;
+            // DXGI BC1 permits one-bit alpha unless the header explicitly declares it opaque.
+            if ((dx10->MiscFlags2 & DDS_ALPHA_MODE_MASK) != DDS_ALPHA_MODE_OPAQUE)
+                head->PixelFormat.Flags |= DDS_ALPHAPIXELS;
+            else
+                head->PixelFormat.Flags &= ~DDS_ALPHAPIXELS;
+            break;
+        case DDS_DXGI_BC2_UNORM:
+        case DDS_DXGI_BC2_UNORM_SRGB:
+            *compFormat = DDS_PF_DXT3;
+            break;
+        case DDS_DXGI_BC3_UNORM:
+        case DDS_DXGI_BC3_UNORM_SRGB:
+            *compFormat = DDS_PF_DXT5;
+            break;
+        case DDS_DXGI_BC4_UNORM:
+            *compFormat = DDS_PF_BC4;
+            break;
+        case DDS_DXGI_BC4_SNORM:
+            *compFormat = DDS_PF_BC4_SNORM;
+            break;
+        case DDS_DXGI_BC5_UNORM:
+            *compFormat = DDS_PF_BC5;
+            break;
+        case DDS_DXGI_BC5_SNORM:
+            *compFormat = DDS_PF_BC5_SNORM;
+            break;
+        case DDS_DXGI_BC7_UNORM:
+        case DDS_DXGI_BC7_UNORM_SRGB:
+            *compFormat = DDS_PF_BC7;
+            break;
+        default:
+            SDL_LogDebug(SDL_LOG_CATEGORY_APPLICATION, "%s: Unsupported DDS DXGI format: %u",
+                LITE3D_CURRENT_FUNCTION, dx10->DXGIFormat);
+            return LITE3D_FALSE;
+    }
+
+    return LITE3D_TRUE;
+}
+
+static size_t lite3d_read_and_validate_dds_head(const uint8_t *buffer, size_t size, struct lite3d_dds_head *head,
+    int *compFormat, int8_t *srgb)
 {
     if (sizeof(lite3d_dds_head) > size)
     {
@@ -201,11 +341,36 @@ static size_t lite3d_read_and_validate_dds_head(const uint8_t *buffer, size_t si
                 *compFormat = DDS_PF_RXGB;
                 break;
             case DDS_MAKEFOURCC('A', 'T', 'I', '1'):
+            case DDS_MAKEFOURCC('B', 'C', '4', 'U'):
                 *compFormat = DDS_PF_BC4;
                 break;
             case DDS_MAKEFOURCC('A', 'T', 'I', '2'):
+            case DDS_MAKEFOURCC('B', 'C', '5', 'U'):
                 *compFormat = DDS_PF_BC5;
                 break;
+            case DDS_MAKEFOURCC('B', 'C', '4', 'S'):
+                *compFormat = DDS_PF_BC4_SNORM;
+                break;
+            case DDS_MAKEFOURCC('B', 'C', '5', 'S'):
+                *compFormat = DDS_PF_BC5_SNORM;
+                break;
+            // Legacy BC7 FourCC is nonstandard; sRGB is supplied by the caller.
+            case DDS_MAKEFOURCC('B', 'C', '7', ' '):
+            case DDS_MAKEFOURCC('B', 'C', '7', 'U'):
+                *compFormat = DDS_PF_BC7;
+                break;
+            case DDS_MAKEFOURCC('D', 'X', '1', '0'):
+            {
+                if (size - sizeof(*head) < sizeof(lite3d_dds_head_dx10))
+                {
+                    SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: Truncated DDS DX10 header", LITE3D_CURRENT_FUNCTION);
+                    return 0;
+                }
+                if (!lite3d_read_dds_dx10((const lite3d_dds_head_dx10 *)(buffer + sizeof(*head)),
+                    head, compFormat, srgb))
+                    return 0;
+                return sizeof(*head) + sizeof(lite3d_dds_head_dx10);
+            }
             default:
             {
                 SDL_LogDebug(SDL_LOG_CATEGORY_APPLICATION, 
@@ -226,25 +391,38 @@ static size_t lite3d_read_and_validate_dds_head(const uint8_t *buffer, size_t si
     return sizeof(lite3d_dds_head);
 }
 
-static uint32_t lite3d_get_linear_size(uint32_t width, uint32_t height, uint32_t depth, int compFormat)
+static size_t lite3d_get_linear_size(uint32_t width, uint32_t height, uint32_t depth, int compFormat)
 {
-    uint32_t linearSize = ((width+3)/4) * ((height+3)/4) * depth;
+    size_t blocksX = ((size_t)width + 3) / 4;
+    size_t blocksY = ((size_t)height + 3) / 4;
+    size_t blockSize;
 
     switch (compFormat)
     {
         case DDS_PF_DXT1:
         case DDS_PF_BC4:
-            linearSize *= 8;
+        case DDS_PF_BC4_SNORM:
+            blockSize = 8;
             break;
         case DDS_PF_DXT3:
         case DDS_PF_DXT5:
         case DDS_PF_RXGB:
         case DDS_PF_BC5:
-            linearSize *= 16;
+        case DDS_PF_BC5_SNORM:
+        case DDS_PF_BC7:
+            blockSize = 16;
             break;
+        default:
+            return 0;
     }
 
-    return linearSize;
+    if (!blocksX || !blocksY || !depth || blocksX > SIZE_MAX / blocksY)
+        return 0;
+    size_t linearSize = blocksX * blocksY;
+    if (linearSize > SIZE_MAX / depth || linearSize * depth > SIZE_MAX / blockSize)
+        return 0;
+
+    return linearSize * depth * blockSize;
 }
 
 static void lite3d_fixup_dds_header(struct lite3d_dds_head *head, int compFormat)
@@ -258,7 +436,8 @@ static void lite3d_fixup_dds_header(struct lite3d_dds_head *head, int compFormat
     }
 
     head->Flags |= DDS_LINEARSIZE;
-    head->LinearSize = lite3d_get_linear_size(head->Width, head->Height, head->Depth, compFormat);
+    size_t linearSize = lite3d_get_linear_size(head->Width, head->Height, head->Depth, compFormat);
+    head->LinearSize = linearSize > UINT32_MAX ? UINT32_MAX : (uint32_t)linearSize;
 }
 
 static void lite3d_dds_header_get_format(const struct lite3d_dds_head *head, int8_t srgb, int compFormat, uint16_t *imageFormat, 
@@ -300,6 +479,18 @@ static void lite3d_dds_header_get_format(const struct lite3d_dds_head *head, int
             *imageFormat = LITE3D_TEXTURE_FORMAT_RG;
             *internalFormat = GL_COMPRESSED_RED_GREEN_RGTC2_EXT;
             break;
+        case DDS_PF_BC4_SNORM:
+            *imageFormat = LITE3D_TEXTURE_FORMAT_RED;
+            *internalFormat = GL_COMPRESSED_SIGNED_RED_RGTC1_EXT;
+            break;
+        case DDS_PF_BC5_SNORM:
+            *imageFormat = LITE3D_TEXTURE_FORMAT_RG;
+            *internalFormat = GL_COMPRESSED_SIGNED_RED_GREEN_RGTC2_EXT;
+            break;
+        case DDS_PF_BC7:
+            *imageFormat = LITE3D_TEXTURE_FORMAT_RGBA;
+            *internalFormat = srgb ? GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT : GL_COMPRESSED_RGBA_BPTC_UNORM_EXT;
+            break;
     }
 }
 
@@ -326,7 +517,7 @@ static size_t lite3d_dds_load_face(struct lite3d_texture_unit *textureUnit, cons
     for (uint32_t mip = 0; mip < head->MipMapCount; ++mip)
     {
         size_t linearSize = lite3d_get_linear_size(Width, Height, Depth, compFormat);
-        if (linearSize > size)
+        if (!linearSize || linearSize > size)
         {
             SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: Invalid DDS file size", LITE3D_CURRENT_FUNCTION);
             return 0;
@@ -363,7 +554,7 @@ int lite3d_texture_unit_dds_fast_load(struct lite3d_texture_unit *textureUnit, c
     uint8_t cubefacesNum = 0;
     lite3d_texture_unit textureUnitCopy = *textureUnit;
 
-    if ((processed = lite3d_read_and_validate_dds_head(buffer, remains, &head, &compFormat)) == 0)
+    if ((processed = lite3d_read_and_validate_dds_head(buffer, remains, &head, &compFormat, &srgb)) == 0)
     {
         return LITE3D_FALSE;
     }
@@ -373,6 +564,12 @@ int lite3d_texture_unit_dds_fast_load(struct lite3d_texture_unit *textureUnit, c
     buffer += processed;
 
     lite3d_fixup_dds_header(&head, compFormat);
+    if (head.Width > INT32_MAX || head.Height > INT32_MAX || head.Depth > INT32_MAX ||
+        !lite3d_get_linear_size(head.Width, head.Height, head.Depth, compFormat))
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: DDS dimensions are too large", LITE3D_CURRENT_FUNCTION);
+        return LITE3D_FALSE;
+    }
     lite3d_dds_header_get_format(&head, srgb, compFormat, &imageFormat, &internalFormat);
 
     /* allocate texture surface if not allocated yet */

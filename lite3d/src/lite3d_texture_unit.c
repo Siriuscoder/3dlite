@@ -155,6 +155,14 @@ const char *lite3d_texture_unit_internal_format_string(const lite3d_texture_unit
         return "Compressed RGTC1";
     case GL_COMPRESSED_RED_GREEN_RGTC2_EXT:
         return "Compressed RGTC2";
+    case GL_COMPRESSED_SIGNED_RED_RGTC1_EXT:
+        return "Compressed signed RGTC1";
+    case GL_COMPRESSED_SIGNED_RED_GREEN_RGTC2_EXT:
+        return "Compressed signed RGTC2";
+    case GL_COMPRESSED_RGBA_BPTC_UNORM_EXT:
+        return "Compressed RGBA BC7";
+    case GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT:
+        return "Compressed sRGBA BC7";
     case LITE3D_TEXTURE_FORMAT_RGB:
         return "RGB";
     case LITE3D_TEXTURE_FORMAT_RGBA:
@@ -578,10 +586,23 @@ static int lite3d_set_internal_format(lite3d_texture_unit *textureUnit, uint16_t
     {
         case GL_COMPRESSED_RED_RGTC1_EXT:
         case GL_COMPRESSED_RED_GREEN_RGTC2_EXT:
+        case GL_COMPRESSED_SIGNED_RED_RGTC1_EXT:
+        case GL_COMPRESSED_SIGNED_RED_GREEN_RGTC2_EXT:
             if (!lite3d_check_texture_compression_rgtc())
             {
                 SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                     "%s: RGTC compression is not supported: %d",
+                    LITE3D_CURRENT_FUNCTION, iformat);
+                return LITE3D_FALSE;
+            }
+            textureUnit->compressed = LITE3D_TRUE;
+            break;
+        case GL_COMPRESSED_RGBA_BPTC_UNORM_EXT:
+        case GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT:
+            if (!lite3d_check_texture_compression_bptc())
+            {
+                SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                    "%s: BPTC compression is not supported: %d",
                     LITE3D_CURRENT_FUNCTION, iformat);
                 return LITE3D_FALSE;
             }
@@ -767,6 +788,12 @@ int lite3d_texture_technique_init(const lite3d_texture_technique_settings *setti
     {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
             "%s: Texture compression rgtc not supported", LITE3D_CURRENT_FUNCTION);
+    }
+
+    if (!lite3d_check_texture_compression_bptc())
+    {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+            "%s: Texture compression bptc not supported", LITE3D_CURRENT_FUNCTION);
     }
 
     textureCompression = gTextureSettings.useGLCompression;

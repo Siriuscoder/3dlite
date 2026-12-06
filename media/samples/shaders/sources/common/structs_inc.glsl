@@ -1,3 +1,5 @@
+#extension GL_ARB_gpu_shader5 : enable
+
 #ifdef LITE3D_BINDLESS_TEXTURE_PIPELINE
 #extension GL_ARB_shader_draw_parameters : require
 #extension GL_ARB_bindless_texture : require
