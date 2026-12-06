@@ -4518,7 +4518,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -4559,7 +4559,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -4600,7 +4600,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -4641,7 +4641,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -4682,7 +4682,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -4723,7 +4723,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -4764,7 +4764,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -4805,7 +4805,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -4846,7 +4846,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -4887,7 +4887,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -4928,7 +4928,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -4969,7 +4969,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -5010,7 +5010,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -5051,7 +5051,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -5092,7 +5092,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -5133,7 +5133,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -5174,7 +5174,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -5215,7 +5215,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -5256,7 +5256,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -5297,7 +5297,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -5338,7 +5338,7 @@
             0.5400034785270691,
             0.1914873719215393
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -5379,7 +5379,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -5420,7 +5420,7 @@
             0.45601436495780945,
             0.11401355266571045
           ],
-          "Radiance": 3.0,
+          "Radiance": 2.0,
           "Radius": 0.0,
           "Attenuation": {
             "Constant": 1.0,
@@ -5484,7 +5484,7 @@
                 0.9999998211860657,
                 1.0
               ],
-              "Radiance": 5.5,
+              "Radiance": 4.599999904632568,
               "ShadowParams": {
                 "Dynamic": true,
                 "Type": "VSM",

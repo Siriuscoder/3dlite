@@ -12,7 +12,7 @@
   "EmissionStrength": {
     "Name": "EmissionStrength",
     "Type": "float",
-    "Value": 20.0
+    "Value": 5.0
   },
   "Metallic": {
     "Value": 0.0
