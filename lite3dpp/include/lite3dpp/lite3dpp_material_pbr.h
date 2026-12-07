@@ -52,7 +52,12 @@ namespace lite3dpp
         SPECULAR_ROUGNESS_METALLIC = 1u << 10,
         ROUGNESS_METALLIC = 1u << 11,
         ENVIRONMENT = 1u << 12,
-        ENVIRONMENT_PROBE = 1u << 13
+        ENVIRONMENT_PROBE = 1u << 13,
+        USE_HANDLE = 1u << 14,
+        BUFFER = 1u << 15,
+        COMPRESSED = 1u << 16,
+        NORMALIZED = 1u << 17,
+        SIGNED = 1u << 18
     };
 
     LITE3D_DECLARE_ENUM_OPERATORS(PBRMaterialFlags);
@@ -146,6 +151,7 @@ namespace lite3dpp
 
     protected:
 
+        TextureHandleRaw makeTextureHandle(Texture *texture, TextureFlags flags);
         virtual void loadFromConfigImpl(const ConfigurationReader &helper) override;
 
     protected:

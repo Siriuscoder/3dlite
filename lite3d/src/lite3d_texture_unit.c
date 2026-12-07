@@ -432,7 +432,7 @@ static int lite3d_texture_unit_check_get_pixels(const lite3d_texture_unit *textu
         return LITE3D_FALSE;
     }
 
-    if (textureUnit->isTextureBuffer ||
+    if ((textureUnit->flags & LITE3D_TEXTURE_FLAG_BUFFER) ||
         textureUnit->textureTarget == LITE3D_TEXTURE_BUFFER)
     {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
@@ -473,6 +473,69 @@ static size_t lite3d_texture_unit_get_pixels_size(const lite3d_texture_unit *tex
     };
 
     return (size_t)width * (size_t)height * pixelSize;
+}
+
+uint32_t lite3d_texture_unit_format_flags(uint32_t internalFormat)
+{
+    switch (internalFormat)
+    {
+        case LITE3D_TEXTURE_INTERNAL_R8_SNORM:
+        case LITE3D_TEXTURE_INTERNAL_R16_SNORM:
+        case LITE3D_TEXTURE_INTERNAL_RG8_SNORM:
+        case LITE3D_TEXTURE_INTERNAL_RG16_SNORM:
+        case LITE3D_TEXTURE_INTERNAL_RGB8_SNORM:
+        case LITE3D_TEXTURE_INTERNAL_RGB16_SNORM:
+        case LITE3D_TEXTURE_INTERNAL_RGBA8_SNORM:
+        case LITE3D_TEXTURE_INTERNAL_RGBA16_SNORM:
+        case GL_COMPRESSED_SIGNED_RED_RGTC1_EXT:
+        case GL_COMPRESSED_SIGNED_RED_GREEN_RGTC2_EXT:
+            return LITE3D_TEXTURE_FLAG_NORMALIZED | LITE3D_TEXTURE_FLAG_SIGNED;
+
+        case LITE3D_TEXTURE_INTERNAL_R16F:
+        case LITE3D_TEXTURE_INTERNAL_R32F:
+        case LITE3D_TEXTURE_INTERNAL_RG16F:
+        case LITE3D_TEXTURE_INTERNAL_RG32F:
+        case LITE3D_TEXTURE_INTERNAL_RGB16F:
+        case LITE3D_TEXTURE_INTERNAL_RGB32F:
+        case LITE3D_TEXTURE_INTERNAL_RGBA16F:
+        case LITE3D_TEXTURE_INTERNAL_RGBA32F:
+#ifdef GL_DEPTH_COMPONENT32F
+        case GL_DEPTH_COMPONENT32F:
+#endif
+        case LITE3D_TEXTURE_INTERNAL_R8I:
+        case LITE3D_TEXTURE_INTERNAL_R16I:
+        case LITE3D_TEXTURE_INTERNAL_R32I:
+        case LITE3D_TEXTURE_INTERNAL_RG8I:
+        case LITE3D_TEXTURE_INTERNAL_RG16I:
+        case LITE3D_TEXTURE_INTERNAL_RG32I:
+        case LITE3D_TEXTURE_INTERNAL_RGB8I:
+        case LITE3D_TEXTURE_INTERNAL_RGB16I:
+        case LITE3D_TEXTURE_INTERNAL_RGB32I:
+        case LITE3D_TEXTURE_INTERNAL_RGBA8I:
+        case LITE3D_TEXTURE_INTERNAL_RGBA16I:
+        case LITE3D_TEXTURE_INTERNAL_RGBA32I:
+            return LITE3D_TEXTURE_FLAG_SIGNED;
+
+        case LITE3D_TEXTURE_INTERNAL_R11F_G11F_B10F:
+        case LITE3D_TEXTURE_INTERNAL_RGB9_E5:
+        case LITE3D_TEXTURE_INTERNAL_R8UI:
+        case LITE3D_TEXTURE_INTERNAL_R16UI:
+        case LITE3D_TEXTURE_INTERNAL_R32UI:
+        case LITE3D_TEXTURE_INTERNAL_RG8UI:
+        case LITE3D_TEXTURE_INTERNAL_RG16UI:
+        case LITE3D_TEXTURE_INTERNAL_RG32UI:
+        case LITE3D_TEXTURE_INTERNAL_RGB8UI:
+        case LITE3D_TEXTURE_INTERNAL_RGB16UI:
+        case LITE3D_TEXTURE_INTERNAL_RGB32UI:
+        case LITE3D_TEXTURE_INTERNAL_RGBA8UI:
+        case LITE3D_TEXTURE_INTERNAL_RGBA16UI:
+        case LITE3D_TEXTURE_INTERNAL_RGBA32UI:
+        case LITE3D_TEXTURE_INTERNAL_RGB10_A2UI:
+            return 0;
+
+        default:
+            return LITE3D_TEXTURE_FLAG_NORMALIZED;
+    }
 }
 
 static int lite3d_set_internal_format(lite3d_texture_unit *textureUnit, uint16_t *format,
@@ -581,7 +644,7 @@ static int lite3d_set_internal_format(lite3d_texture_unit *textureUnit, uint16_t
         }
     }
 
-    textureUnit->compressed = LITE3D_FALSE;
+    textureUnit->flags &= ~LITE3D_TEXTURE_FLAG_COMPRESSED;
     switch (iformat)
     {
         case GL_COMPRESSED_RED_RGTC1_EXT:
@@ -595,7 +658,7 @@ static int lite3d_set_internal_format(lite3d_texture_unit *textureUnit, uint16_t
                     LITE3D_CURRENT_FUNCTION, iformat);
                 return LITE3D_FALSE;
             }
-            textureUnit->compressed = LITE3D_TRUE;
+            textureUnit->flags |= LITE3D_TEXTURE_FLAG_COMPRESSED;
             break;
         case GL_COMPRESSED_RGBA_BPTC_UNORM_EXT:
         case GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT:
@@ -606,7 +669,7 @@ static int lite3d_set_internal_format(lite3d_texture_unit *textureUnit, uint16_t
                     LITE3D_CURRENT_FUNCTION, iformat);
                 return LITE3D_FALSE;
             }
-            textureUnit->compressed = LITE3D_TRUE;
+            textureUnit->flags |= LITE3D_TEXTURE_FLAG_COMPRESSED;
             break;
         case GL_COMPRESSED_RGB_S3TC_DXT1_EXT:
         case GL_COMPRESSED_SRGB_S3TC_DXT1_EXT:
@@ -623,7 +686,7 @@ static int lite3d_set_internal_format(lite3d_texture_unit *textureUnit, uint16_t
                     LITE3D_CURRENT_FUNCTION, iformat);
                 return LITE3D_FALSE;
             }
-            textureUnit->compressed = LITE3D_TRUE;
+            textureUnit->flags |= LITE3D_TEXTURE_FLAG_COMPRESSED;
             break;
     }
 
@@ -642,7 +705,7 @@ static void lite3d_texture_unit_calc_total_size(lite3d_texture_unit *textureUnit
     size_t levelSize = 0;
     textureUnit->totalSize = 0;
 
-    sf = textureUnit->compressed ? lite3d_texture_unit_compressed_level_size : 
+    sf = (textureUnit->flags & LITE3D_TEXTURE_FLAG_COMPRESSED) ? lite3d_texture_unit_compressed_level_size :
         lite3d_texture_unit_level_size;
 
     for (int8_t level = 0; level <= textureUnit->generatedMipmaps; level++)
@@ -1488,7 +1551,7 @@ int lite3d_texture_unit_allocate(lite3d_texture_unit *textureUnit,
     lite3d_misc_gl_error_stack_clean();
 
 
-    textureUnit->isTextureBuffer = LITE3D_FALSE;
+    textureUnit->flags = LITE3D_TEXTURE_FLAG_NORMALIZED;
     textureUnit->imageType = LITE3D_IMAGE_ANY;
     textureUnit->imageWidth = width;
     textureUnit->imageHeight = height;
@@ -1534,6 +1597,8 @@ int lite3d_texture_unit_allocate(lite3d_texture_unit *textureUnit,
     textureUnit->wrapping = wrapping;
     textureUnit->dataFormat = format;
     textureUnit->internalFormat = internalFormat;
+    textureUnit->flags = (textureUnit->flags & ~(LITE3D_TEXTURE_FLAG_NORMALIZED | LITE3D_TEXTURE_FLAG_SIGNED)) |
+        lite3d_texture_unit_format_flags(internalFormat);
     textureUnit->samples = samples;
 
     if ((textureTarget >= LITE3D_TEXTURE_BUFFER && textureTarget <= LITE3D_TEXTURE_3D_MULTISAMPLE && filtering > LITE3D_TEXTURE_FILTER_NEAREST) ||
@@ -1730,7 +1795,7 @@ int32_t lite3d_texture_unit_level_depth(const lite3d_texture_unit *textureUnit, 
 
 int lite3d_texture_unit_extract_handle(lite3d_texture_unit *texture)
 {
-    if (!texture->useHandle)
+    if (!(texture->flags & LITE3D_TEXTURE_FLAG_USE_HANDLE))
     {
         if (!lite3d_check_bindless_texture())
         {
@@ -1744,7 +1809,7 @@ int lite3d_texture_unit_extract_handle(lite3d_texture_unit *texture)
         glMakeTextureHandleResidentARB(texture->handle);
         if (!LITE3D_CHECK_GL_ERROR)
         {
-            texture->useHandle = LITE3D_TRUE;
+            texture->flags |= LITE3D_TEXTURE_FLAG_USE_HANDLE;
             return LITE3D_TRUE;
         }
 #endif

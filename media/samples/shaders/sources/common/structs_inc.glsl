@@ -97,6 +97,11 @@ struct LightSource
 #define TEXTURE_FLAG_ROUGNESS_METALLIC                      uint(1 << 11)
 #define TEXTURE_FLAG_ENVIRONMENT                            uint(1 << 12)
 #define TEXTURE_FLAG_ENVIRONMENT_PROBE                      uint(1 << 13)
+#define TEXTURE_FLAG_USE_HANDLE                             uint(1 << 14)
+#define TEXTURE_FLAG_BUFFER                                 uint(1 << 15)
+#define TEXTURE_FLAG_COMPRESSED                             uint(1 << 16)
+#define TEXTURE_FLAG_NORMALIZED                             uint(1 << 17)
+#define TEXTURE_FLAG_SIGNED                                 uint(1 << 18)
 
 #ifdef LITE3D_BINDLESS_TEXTURE_PIPELINE
 

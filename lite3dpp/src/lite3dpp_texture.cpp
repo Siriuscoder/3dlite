@@ -28,6 +28,7 @@ namespace lite3dpp
         ConfigurableResource(name, path, main, AbstractResource::TEXTURE)
     {
         memset(&mTexture, 0, sizeof(mTexture));
+        mTexture.flags = LITE3D_TEXTURE_FLAG_NORMALIZED;
     }
 
     void Texture::unloadImpl()
