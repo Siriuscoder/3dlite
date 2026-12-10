@@ -29,8 +29,9 @@ static uint8_t gBlendigMode = 0xff;
 static uint8_t gColorOutOn = 0xff;
 static uint8_t gDepthOutOn = 0xff;
 static uint8_t gStencilOutOn = 0xff;
-static uint8_t gBackFaceCullingOn = 0x99;
-static uint8_t gDeptTestFunc = 0;
+static uint8_t gBackFaceCullingOn = 0xff;
+static uint8_t gDeptTestFunc = 0xff;
+static uint8_t gPolygonOffset = 0xff;
 
 #ifndef GLES
 static uint8_t gPolygonMode = 0;
@@ -247,4 +248,27 @@ void lite3d_backface_culling(uint8_t mode)
 uint8_t lite3d_backface_culling_get(void)
 {
     return gBackFaceCullingOn;
+}
+
+void lite3d_polygon_offset(uint8_t on)
+{
+    if (on != gPolygonOffset)
+    {
+        if (on)
+        {
+            glEnable(GL_POLYGON_OFFSET_FILL);
+            glPolygonOffset(1.0f, 1.0f);
+        }
+        else
+        {
+            glDisable(GL_POLYGON_OFFSET_FILL);
+        }
+
+        gPolygonOffset = on;
+    }
+}
+
+uint8_t lite3d_polygon_offset_get(void)
+{
+    return gPolygonOffset;
 }

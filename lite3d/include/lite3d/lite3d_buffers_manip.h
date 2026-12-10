@@ -80,5 +80,8 @@ LITE3D_CEXPORT void lite3d_polygon_mode(uint8_t mode);
 LITE3D_CEXPORT void lite3d_backface_culling(uint8_t mode);
 LITE3D_CEXPORT uint8_t lite3d_backface_culling_get(void);
 
+LITE3D_CEXPORT void lite3d_polygon_offset(uint8_t on);
+LITE3D_CEXPORT uint8_t lite3d_polygon_offset_get(void);
+
 #endif	/* LITE3D_BUFFERS_MANIP_H */
 

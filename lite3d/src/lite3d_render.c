@@ -174,6 +174,7 @@ static void update_render_target(lite3d_render_target *target)
             lite3d_color_output((look->renderParams.flags & LITE3D_RENDER_COLOR_OUTPUT) ? LITE3D_TRUE : LITE3D_FALSE);
             lite3d_depth_output((look->renderParams.flags & LITE3D_RENDER_DEPTH_OUTPUT) ? LITE3D_TRUE : LITE3D_FALSE);
             lite3d_stencil_output((look->renderParams.flags & LITE3D_RENDER_STENCIL_OUTPUT) ? LITE3D_TRUE : LITE3D_FALSE);
+            lite3d_polygon_offset((look->renderParams.flags & LITE3D_RENDER_POLYGON_OFFSET) ? LITE3D_TRUE : LITE3D_FALSE);
             
             LITE3D_METRIC_CALL(lite3d_scene_render, (look->scene, look->camera, &look->renderParams))
 
@@ -322,6 +323,7 @@ void lite3d_render_loop(lite3d_render_listeners *callbacks)
     lite3d_backface_culling(LITE3D_CULLFACE_BACK);
     lite3d_buffers_clear_values(&KM_VEC4_ZERO, 1.0f, 0);
     lite3d_buffers_clear(LITE3D_TRUE, LITE3D_TRUE, LITE3D_TRUE);
+    lite3d_polygon_offset(LITE3D_FALSE);
     lite3d_video_swap_buffers();
 
     /* clean statistic */

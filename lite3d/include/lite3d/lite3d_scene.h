@@ -48,6 +48,7 @@
 #define LITE3D_RENDER_SORT_TRANSPARENT_TO_NEAR      ((uint32_t)0x1 << 15)
 #define LITE3D_RENDER_SORT_OPAQUE_FROM_NEAR         ((uint32_t)0x1 << 16)
 #define LITE3D_RENDER_SORT_TRANSPARENT_FROM_NEAR    ((uint32_t)0x1 << 17)
+#define LITE3D_RENDER_POLYGON_OFFSET                ((uint32_t)0x1 << 18)
 // Scene features
 #define LITE3D_SCENE_FEATURE_MULTIRENDER                   ((uint32_t)0x1)
 

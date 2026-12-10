@@ -13,10 +13,13 @@ target_include_directories(lite3d_tests PRIVATE
 
 if(MSVC)
 target_compile_definitions(lite3d_tests PRIVATE
-"$<BUILD_INTERFACE:_WINEXE>")
+"$<BUILD_INTERFACE:_WINEXE>"
+"$<BUILD_INTERFACE:GLEW_NO_GLU>")
 else()
 target_compile_options(lite3d_tests PRIVATE 
 "$<BUILD_INTERFACE:${SDL2_CFLAGS}>")
+target_compile_definitions(lite3d_tests PRIVATE
+"$<BUILD_INTERFACE:GLEW_NO_GLU>")
 endif()
 
 target_link_libraries(lite3d_tests 
