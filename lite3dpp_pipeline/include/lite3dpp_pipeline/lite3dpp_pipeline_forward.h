@@ -24,11 +24,10 @@ namespace lite3dpp_pipeline {
 
 //- Forward pipeline scenario ------------------------------------------------------
 // 
-// Render Target        | Stage                 | Material Pass    | Scene         |
+// Render Target        | Stage                 | Material Pass     | Scene         |
 // ---------------------|-----------------------|-------------------|---------------|
 // MainDepth            | DepthBuildStage       | DepthPass         | MainScene     |
 // ---------------------|-----------------------|-------------------|---------------|
-// ShadowMap            | ShadowCleanStage      | ShadowPass        | BigTri        |
 // ShadowMap            | ShadowBuildStage      | ShadowPass        | MainScene     |
 // ---------------------|-----------------------|-------------------|---------------|
 // GIProbe              | GIStage               | GIProbePass       | MainScene     |
@@ -36,13 +35,13 @@ namespace lite3dpp_pipeline {
 // ---------------------|-----------------------|-------------------|---------------|
 // Combine              | ForwardStage          | RenderPass        | MainScene     |
 // Combine              | SkyBoxStage           | RenderPass        | SkyBox        |
-// Combine              | BlendDecalStage       | RenderPass        | MainScene     |
+// Combine              | DecalStage            | DecalPass         | MainScene     |
+// Combine              | TransparentStage      | RenderPass        | MainScene     |
 // ---------------------|-----------------------|-------------------|---------------|
 // BLOOM                | BloomBuildStage       | RenderPass        | BigTri        |
 // ---------------------|-----------------------|-------------------|---------------|
 // PostProcess          | PostProcessStage      | RenderPass        | BigTri        |
 // ---------------------|-----------------------|-------------------|---------------|
-
 
     class LITE3DPP_PIPELINE_EXPORT PipelineForward : public PipelineBase
     {
@@ -54,13 +53,8 @@ namespace lite3dpp_pipeline {
         
         void constructCameraPipeline(const ConfigurationReader &pipelineConfig, const String &cameraName,
             SceneGenerator &sceneGenerator) override;
-        void constructSkyBoxPass(const ConfigurationReader &pipelineConfig, const String &cameraName,
-            const ConfigurationWriter &mainCameraConfig) override;
 
         virtual void constructCombinedPass(const ConfigurationReader &pipelineConfig, const String &cameraName,
             SceneGenerator &sceneGenerator);
-
-    protected:
-
     };
 }}

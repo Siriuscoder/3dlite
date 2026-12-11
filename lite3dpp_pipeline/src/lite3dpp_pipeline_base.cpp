@@ -584,7 +584,8 @@ namespace lite3dpp_pipeline {
         Material::setIntGlobalParameter("FrameCounter", static_cast<int32_t>(getMain().getRenderStats()->framesCount));
 
         // Make a copy of the combined texture before blend stage 
-        if (mCombined2Texture && params->priority == static_cast<int32_t>(RenderPassStagePriority::BlendDecalStage))
+        if (mCombined2Texture && scene == mMainScene && 
+            params->priority == static_cast<int32_t>(RenderPassStagePriority::TransparentStage))
         {
             mCombined2Texture->copyFrom(*mCombinedTexture);
         }

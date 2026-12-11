@@ -24,7 +24,7 @@ namespace lite3dpp_pipeline {
 
 //- Deffered pipeline scenario ------------------------------------------------------
 // 
-// Render Target        | Stage                 | Material Pass    | Scene         |
+// Render Target        | Stage                 | Material Pass     | Scene         |
 // ---------------------|-----------------------|-------------------|---------------|
 // MainDepth            | DepthBuildStage       | DepthPass         | MainScene     |
 // ---------------------|-----------------------|-------------------|---------------|
@@ -35,11 +35,12 @@ namespace lite3dpp_pipeline {
 // ---------------------|-----------------------|-------------------|---------------|
 // GBuffer              | GBufferBuildStage     | RenderPass        | MainScene     |
 // ---------------------|-----------------------|-------------------|---------------|
-// Combine              | BlendDecalStage       | SSAO (compute)    | MainScene     |
-// Combine              | BlendDecalStage       | Lighting (compute)| MainScene     |
-// Combine              | BlendDecalStage       | SSGI + filters    | MainScene     |
-// Combine              | BlendDecalStage       | Combine (compute) | MainScene     |
-// Combine              | BlendDecalStage       | RenderPass        | MainScene     |
+// -                    | -                     | SSAO (compute)    | Compute       |
+// -                    | -                     | Lighting (compute)| Compute       |
+// -                    | -                     | SSGI + filters    | Compute       |
+// -                    | -                     | Combine (compute) | Compute       |
+// Combine              | DecalStage            | DecalPass         | MainScene     |
+// Combine              | TransparentStage      | RenderPass        | MainScene     |
 // ---------------------|-----------------------|-------------------|---------------|
 // BLOOM                | BloomBuildStage       | RenderPass        | BigTri        |
 // ---------------------|-----------------------|-------------------|---------------|

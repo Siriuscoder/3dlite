@@ -45,8 +45,8 @@ namespace lite3dpp_pipeline {
         LightComputeStage = 5,
         ForwardStage = 6,
         SkyBoxStage = 7,
-        BlendDecalStage = 8,
-        SSAOBuildStage = 9,
+        DecalStage = 8,
+        TransparentStage = 9,
         BloomBuildStage = 10,
         PostProcessStage = 11
     };
@@ -56,7 +56,8 @@ namespace lite3dpp_pipeline {
         DepthPass = 1,
         RenderPass = 2,
         ShadowPass = 3,
-        GIProbePass = 4
+        GIProbePass = 4,
+        DecalPass = 5
     };
 
     class LITE3DPP_PIPELINE_EXPORT SceneGenerator 
