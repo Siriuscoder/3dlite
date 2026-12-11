@@ -24,7 +24,9 @@
         "ProbeResolution": 256,
         "MaxCount": 35,
         "ProbeZNearClip": 0.01,
-        "ProbeZFarClip": 40.0
+        "ProbeZFarClip": 40.0,
+        "SSAO": true,
+        "SSGI": true
     },
     "PostProcess":
     {

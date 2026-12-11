@@ -56,9 +56,11 @@ GIProbeManager::~GIProbeManager()
 void GIProbeManager::initialize()
 {
     ConfigurationReader config = mPipeline.getConfig().getObject(L"GI");
-    mProbeCount = config.getInt(L"MaxCount", 1);
+    mProbeCount = config.getInt(L"MaxCount");
     mzNear = config.getDouble(L"ProbeZNearClip", 0.0f);
     mzFar = config.getDouble(L"ProbeZFarClip", 1.0f);
+
+    SDL_assert(mProbeCount != 0);
 
     ShaderProgram::addGlobalDefinition("LITE3D_ENV_PROBE_ZNEAR", std::to_string(mzNear));
     ShaderProgram::addGlobalDefinition("LITE3D_ENV_PROBE_ZFAR", std::to_string(mzFar));

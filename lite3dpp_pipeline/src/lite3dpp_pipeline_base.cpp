@@ -549,7 +549,7 @@ namespace lite3dpp_pipeline {
     void PipelineBase::constructIBL(const ConfigurationReader &pipelineConfig, const String &cameraName,
         SceneGenerator &sceneGenerator)
     {
-        if (!pipelineConfig.has(L"GI"))
+        if (pipelineConfig.getObject(L"GI").getInt(L"MaxCount", 0) == 0)
         {
             return;
         }

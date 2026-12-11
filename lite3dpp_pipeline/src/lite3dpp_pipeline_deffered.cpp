@@ -238,6 +238,8 @@ namespace lite3dpp_pipeline {
         ConfigurationWriter lightComputeConfig;
         stl<ConfigurationWriter>::vector lightComputeMaterialUniforms;
 
+        mSSAOEnabled = pipelineConfig.getObject(L"GI").getBool(L"SSAO", false);
+
         lightComputeMaterialUniforms.emplace_back(ConfigurationWriter()
             .set(L"Name", "DiffuseOutput")
             .set(L"Type", "imageStore")
@@ -639,6 +641,9 @@ namespace lite3dpp_pipeline {
         ShaderProgram::addGlobalDefinition("LITE3D_COMBINE_COMPUTE_THREADS_Y", std::to_string(fullResComputeLocalThreadsY));
         ShaderProgram::addGlobalDefinition("LITE3D_LIGHT_COMPUTE_THREADS_X", std::to_string(fullResComputeLocalThreadsX));
         ShaderProgram::addGlobalDefinition("LITE3D_LIGHT_COMPUTE_THREADS_Y", std::to_string(fullResComputeLocalThreadsY));
+
+        mSSGIEnabled = pipelineConfig.getObject(L"GI").getBool(L"SSGI", false);
+        mProbeGIEnabled = mGIProbeManager != nullptr;
 
         stl<ConfigurationWriter>::vector combineConfigParams = {
             ConfigurationWriter()

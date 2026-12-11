@@ -99,8 +99,8 @@ namespace lite3dpp_pipeline {
         TextureImage *mSSGITexture = nullptr;
         TextureImage *mSSGITexture2 = nullptr;
         RenderTarget *mGBufferPass = nullptr;
-        bool mSSAOEnabled = true;
-        bool mSSGIEnabled = true;
+        bool mSSAOEnabled = false;
+        bool mSSGIEnabled = false;
         bool mProbeGIEnabled = true;
         uint32_t halfResComputeLocalThreadsX = 16;
         uint32_t halfResComputeLocalThreadsY = 16;
