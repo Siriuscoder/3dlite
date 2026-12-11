@@ -521,10 +521,6 @@ namespace lite3dpp_pipeline {
                         .set(L"TextureName", getName() + "_skybox.texture")
                         .set(L"TexturePath", skyBoxConfig.getString(L"Texture")),
                     ConfigurationWriter()
-                        .set(L"Name", "EnvProbesData")
-                        .set(L"SSBOName", mGIProbeManager->getProbeBufferName())
-                        .set(L"Type", "SSBO"),
-                    ConfigurationWriter()
                         .set(L"Name", "EnvProbesIndex")
                         .set(L"UBOName", mGIProbeManager->getProbeIndexBufferName())
                         .set(L"Type", "UBO")

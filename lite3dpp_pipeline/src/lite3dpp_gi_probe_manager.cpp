@@ -57,8 +57,8 @@ void GIProbeManager::initialize()
 {
     ConfigurationReader config = mPipeline.getConfig().getObject(L"GI");
     mProbeCount = config.getInt(L"MaxCount");
-    mzNear = config.getDouble(L"ProbeZNearClip", 0.0f);
-    mzFar = config.getDouble(L"ProbeZFarClip", 1.0f);
+    float mzNear = config.getDouble(L"ProbeZNearClip", 0.0f);
+    float mzFar = config.getDouble(L"ProbeZFarClip", 1.0f);
 
     SDL_assert(mProbeCount != 0);
 
@@ -296,7 +296,7 @@ bool GIProbeManager::beginUpdate(RenderTarget *rt)
         {
             if (mProbes[i].invalidated())
             {
-                mProbes[i].rebuildMatrix();
+                mProbes[i].validate();
                 mProbes[i].writeProbe(&probeBlock[i]);
                 mProbesIndex.emplace_back(static_cast<int32_t>(i));
             }
@@ -412,7 +412,7 @@ GIProbeManager::EnvProbe *GIProbeManager::addProbe(const kmVec3 &position, EnvPr
         LITE3D_THROW("The maximum probes count limit is reached: " << mProbeCount);
     }
 
-    mProbes.emplace_back(&mMain, mzNear, mzFar, flags);
+    mProbes.emplace_back(&mMain, flags);
     mProbes.back().setPosition(position);
     return &mProbes.back();
 }
@@ -478,18 +478,9 @@ void GIProbeManager::HintNode::updateSkeletonPose(SceneNodeBase *node)
     mProbe.invalidate();
 }
 
-GIProbeManager::EnvProbe::EnvProbe(Main *main, float zNear, float zFar, EnvProbeFlags flags) : 
-    mProbeCamera(std::make_shared<Camera>("", main)),
+GIProbeManager::EnvProbe::EnvProbe(Main *main, EnvProbeFlags flags) : 
     mFlags(flags)
-{
-    mProbeCamera->setupPerspective(zNear, zFar, 90.0f, 1.0f);
-}
-
-void GIProbeManager::EnvProbe::rebuildMatrix()
-{
-    mProbeCamera->computeCubeProjView(mViewProjMatrices);
-    mInvalidated = false;
-}
+{}
 
 void GIProbeManager::EnvProbe::setPosition(const kmVec3 &pos)
 {
@@ -498,7 +489,7 @@ void GIProbeManager::EnvProbe::setPosition(const kmVec3 &pos)
         LITE3D_THROW("Cannot update a removed probe");
     }
 
-    mProbeCamera->setPosition(pos);
+    mPosition = pos;
     invalidate();
 }
 
@@ -546,17 +537,13 @@ void GIProbeManager::EnvProbe::unregisterAllHintNodes()
 
 void GIProbeManager::EnvProbe::writeProbe(GIProbeManager::ProbeRawEntity *probe) const
 {
-    SDL_assert(mViewProjMatrices.size() == 6);
     SDL_assert(probe);
 
     memset(probe, 0, sizeof(GIProbeManager::ProbeRawEntity));
 
-    probe->position.x = mProbeCamera->getPosition().x;
-    probe->position.y = mProbeCamera->getPosition().y;
-    probe->position.z = mProbeCamera->getPosition().z;
-    probe->position.w = 0.0f;
-    
-    std::copy(mViewProjMatrices.begin(), mViewProjMatrices.end(), probe->viewProjMatrices);
+    probe->position.x = mPosition.x;
+    probe->position.y = mPosition.y;
+    probe->position.z = mPosition.z;
     probe->flags[0] = static_cast<uint32_t>(mFlags);
 }
 

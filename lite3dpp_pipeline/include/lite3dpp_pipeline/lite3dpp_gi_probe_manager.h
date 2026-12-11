@@ -46,7 +46,6 @@ public:
     struct ProbeRawEntity
     {
         kmVec4 position;
-        kmMat4 viewProjMatrices[6];
         kmVec4 sh[9];
         uint32_t flags[4];
     };
@@ -78,14 +77,14 @@ public:
 
         using HintCache = stl<SceneNodeBase*, std::shared_ptr<HintNode>>::unordered_map;
 
-        EnvProbe(Main *main, float zNear, float zFar, EnvProbeFlags flags);
+        EnvProbe(Main *main, EnvProbeFlags flags);
         
         void setPosition(const kmVec3 &pos);
         void writeProbe(ProbeRawEntity *probe) const;
 
-        void rebuildMatrix();
         inline bool invalidated() const { return mInvalidated && !isReusable(); }
         inline void invalidate() { mInvalidated = true; }
+        inline void validate() { mInvalidated = false; }
         inline EnvProbeFlags getFlags() const { return mFlags; }
         inline void setFlags(EnvProbeFlags flags) { mFlags = flags; }
         inline bool isReusable() const { return (mFlags & EnvProbeFlags::Reusable) == EnvProbeFlags::Reusable; }
@@ -96,7 +95,7 @@ public:
 
     private:
 
-        std::shared_ptr<Camera> mProbeCamera;
+        kmVec3 mPosition = KM_VEC3_ZERO;
         stl<kmMat4>::vector mViewProjMatrices;
         bool mInvalidated = true;
         EnvProbeFlags mFlags;
@@ -151,7 +150,6 @@ protected:
     TextureImage *mPrefilteredEnvironment = nullptr;
     stl<EnvProbe>::vector mProbes;
     stl<int32_t>::vector mProbesIndex;
-    float mzNear = 0.0, mzFar = 1.0;
     int32_t mMaxSHThreads = 256;
     uint32_t mMaxFilterThreadsX = 128;
     uint32_t mMaxFilterThreadsY = 128;
