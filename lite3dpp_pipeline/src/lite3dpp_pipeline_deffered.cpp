@@ -643,7 +643,6 @@ namespace lite3dpp_pipeline {
         ShaderProgram::addGlobalDefinition("LITE3D_LIGHT_COMPUTE_THREADS_Y", std::to_string(fullResComputeLocalThreadsY));
 
         mSSGIEnabled = pipelineConfig.getObject(L"GI").getBool(L"SSGI", false);
-        mProbeGIEnabled = mGIProbeManager != nullptr;
 
         stl<ConfigurationWriter>::vector combineConfigParams = {
             ConfigurationWriter()

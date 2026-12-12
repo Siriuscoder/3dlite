@@ -11,6 +11,11 @@
         "Extent": 2048,
         "SpotShadowCacheMaxCount": 2
     },
+    "GI":
+    {
+        "SSAO": true,
+        "SSGI": true
+    },
     "BLOOM": 
     {
         "BloomRadius": 0.005

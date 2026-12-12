@@ -10,6 +10,10 @@
         "Texture": "samples:textures/json/skybox.json",
         "EmissionStrength": 0.4
     },
+    "GI":
+    {
+        "SSAO": true
+    },
     "ShadowMaps":
     {
         "Extent": 512,
