@@ -77,14 +77,21 @@ namespace lite3dpp_pipeline {
             .set(L"OcclusionCulling", pipelineConfig.getBool(L"OcclusionCulling", true))
             .set(L"RenderInstancing", pipelineConfig.getBool(L"Instancing", true)));
 
-        sceneGenerator.addRenderTarget(cameraName, mCombinePass->getName(), ConfigurationWriter()
-            .set(L"Priority", static_cast<int>(RenderPassStagePriority::BlendDecalStage))
+        ConfigurationWriter transparentConfig;
+        transparentConfig.set(L"Priority", static_cast<int>(RenderPassStagePriority::TransparentStage))
             .set(L"TexturePass", static_cast<int>(TexturePassTypes::RenderPass))
             .set(L"DepthTest", true)
             .set(L"ColorOutput", true)
             .set(L"DepthOutput", true)
             .set(L"RenderBlend", true)
             .set(L"RenderOpaque", false)
-            .set(L"RenderInstancing", pipelineConfig.getBool(L"Instancing", true)));
+            .set(L"RenderInstancing", pipelineConfig.getBool(L"Instancing", true));
+
+        auto decalConfig = transparentConfig;
+        decalConfig.set(L"Priority", static_cast<int>(RenderPassStagePriority::DecalStage))
+            .set(L"TexturePass", static_cast<int>(TexturePassTypes::DecalPass))
+            .set(L"PolygonOffset", true);
+        sceneGenerator.addRenderTarget(cameraName, mCombinePass->getName(), decalConfig);
+        sceneGenerator.addRenderTarget(cameraName, mCombinePass->getName(), transparentConfig);
     }
 }}

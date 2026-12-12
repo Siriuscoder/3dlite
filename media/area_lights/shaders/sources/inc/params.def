@@ -6,9 +6,20 @@
 #define LITE3D_SHADOW_PCF_MAX_FILTER_SIZE                   5.0
 #define LITE3D_SHADOW_PCF_MIN_STEP                          0.5
 
-#define LITE3D_SSAO_POWER                                   2.0
-#define LITE3D_SSAO_ADAPTIVE_BIAS_MAX                       0.06
-#define LITE3D_SSAO_ADAPTIVE_BIAS_MIN                       0.01
+#define LITE3D_SSAO_INTENSITY                               2.0
+#define LITE3D_SSAO_RADIUS                                  0.7
+#define LITE3D_GTAO_DIRECTIONS                              4
+#define LITE3D_GTAO_STEPS                                   4
 
 #define LITE3D_SHADOW_VSM_ENABLE
 #define LITE3D_SHADOW_VSM_BIAS                              0.0001
+
+#define LITE3D_SSGI_RAY_COUNT                               8u
+#define LITE3D_SSGI_RAY_STEPS                               12u
+#define LITE3D_SSGI_RADIUS                                  5.0
+#define LITE3D_SSGI_NORMAL_BIAS                             0.1
+#define LITE3D_SSGI_START_BIAS                              0.8
+#define LITE3D_SSGI_THICKNESS                               1.5
+#define LITE3D_SSGI_CONTACT_FADE                            0.5
+#define LITE3D_SSGI_DISTANCE_FADE                           0.8
+#define LITE3D_SSGI_RADIANCE_THRESHOLD                      1.0

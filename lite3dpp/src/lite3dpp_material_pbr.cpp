@@ -24,6 +24,27 @@
 
 namespace lite3dpp
 {
+    PBRMaterial::TextureHandleRaw PBRMaterial::makeTextureHandle(Texture *texture, TextureFlags flags)
+    {
+        SDL_assert(texture);
+        TextureHandleRaw result;
+        // Extract first: a successful bindless handle sets USE_HANDLE on the texture.
+        result.textureHandle = texture->handle();
+        result.flags = flags | TextureFlags::LOADED;
+        const auto textureFlags = texture->getPtr()->flags;
+        if (textureFlags & LITE3D_TEXTURE_FLAG_USE_HANDLE)
+            result.flags = result.flags | TextureFlags::USE_HANDLE;
+        if (textureFlags & LITE3D_TEXTURE_FLAG_BUFFER)
+            result.flags = result.flags | TextureFlags::BUFFER;
+        if (textureFlags & LITE3D_TEXTURE_FLAG_COMPRESSED)
+            result.flags = result.flags | TextureFlags::COMPRESSED;
+        if (textureFlags & LITE3D_TEXTURE_FLAG_NORMALIZED)
+            result.flags = result.flags | TextureFlags::NORMALIZED;
+        if (textureFlags & LITE3D_TEXTURE_FLAG_SIGNED)
+            result.flags = result.flags | TextureFlags::SIGNED;
+        return result;
+    }
+
     PBRMaterial::PBRMaterial(const String &name, 
         const String &path, Main &main) : 
         MultiRenderMaterial(name, path, main)
@@ -47,7 +68,18 @@ namespace lite3dpp
         setEmissionStrength(helper.getObject(L"EmissionStrength").getDouble(L"Value", 0.0), false);
         setEnvironmentUVScale(helper.getObject(L"EnvironmentUVScale").getDouble(L"Value", 1.0), false);
         setSheen(helper.getObject(L"Sheen").getDouble(L"Value", 0.0), false);
-        setEnvironmentSingleProbeIndex(helper.getObject(L"EnvironmentSingleProbeIndex").getInt(L"Value", 0), false);
+        setSubSurfaceScattering(helper.getObject(L"SubSurfaceScattering").getDouble(L"Value", 0.0), false);
+        setEnvironmentSingleProbeIndex(helper.getObject(L"EnvironmentSingleProbeIndex").getInt(L"Value", -1), false);
+
+        if (helper.getBool(L"SpecularParallaxCorrection", false))
+        {
+            mMaterialEntity.Flags = mMaterialEntity.Flags | PBRMaterialFlags::SPECULAR_PARALLAX_CORRECTION;
+        }
+        else
+        {
+            mMaterialEntity.Flags = mMaterialEntity.Flags & static_cast<PBRMaterialFlags>(
+                ~static_cast<uint32_t>(PBRMaterialFlags::SPECULAR_PARALLAX_CORRECTION));
+        }
 
         size_t index = 0;
         for (size_t i = 0; i < gTextureIds.size(); ++i)
@@ -74,9 +106,12 @@ namespace lite3dpp
         if (helper.has(L"EnvironmentProbeTexture"))
         {
             auto textureCfg = helper.getObject(L"EnvironmentProbeTexture");
-            setEnvironmentProbeTexture(getMain().getResourceManager().queryResource<TextureImage>(
-                textureCfg.getString(L"TextureName"),
-                textureCfg.getString(L"TexturePath"), this), false);
+            setEnvironmentProbeTexture(
+                getMain().getResourceManager().queryResource<TextureImage>(
+                    textureCfg.getString(L"Probe"), this), 
+                getMain().getResourceManager().queryResource<TextureImage>(
+                    textureCfg.getString(L"ProbeDepth"), this), 
+                false);
         }
 
         // Добавляем этот материал к остальным в буфер
@@ -96,8 +131,7 @@ namespace lite3dpp
             LITE3D_THROW(getName() << ": Index out of range: " << index << ", max " << maxTexturesCount-1);
         }
 
-        mMaterialEntity.Textures[index].flags = flags | TextureFlags::LOADED;
-        mMaterialEntity.Textures[index].textureHandle = texture->handle();
+        mMaterialEntity.Textures[index] = makeTextureHandle(texture, flags);
 
         if (updateData)
         {
@@ -109,8 +143,7 @@ namespace lite3dpp
     {
         SDL_assert(texture);
 
-        mMaterialEntity.Environment.flags = TextureFlags::ENVIRONMENT | TextureFlags::LOADED;
-        mMaterialEntity.Environment.textureHandle = texture->handle();
+        mMaterialEntity.Environment = makeTextureHandle(texture, TextureFlags::ENVIRONMENT);
         mMaterialEntity.Flags = mMaterialEntity.Flags | PBRMaterialFlags::ENVIRONMENT_TEXTURE;
         
         if (updateData)
@@ -119,14 +152,14 @@ namespace lite3dpp
         }
     }
 
-    void PBRMaterial::setEnvironmentProbeTexture(Texture *texture, bool updateData)
+    void PBRMaterial::setEnvironmentProbeTexture(Texture *texture, Texture *depthTexture, bool updateData)
     {
         SDL_assert(texture);
 
-        mMaterialEntity.EnvironmentProbe.flags = TextureFlags::ENVIRONMENT_PROBE | TextureFlags::LOADED;
-        mMaterialEntity.EnvironmentProbe.textureHandle = texture->handle();
+        mMaterialEntity.EnvironmentProbe = makeTextureHandle(texture, TextureFlags::ENVIRONMENT_PROBE);
+        mMaterialEntity.EnvironmentProbeDepth = makeTextureHandle(depthTexture, TextureFlags::ENVIRONMENT_PROBE);
         mMaterialEntity.Flags = mMaterialEntity.Flags | PBRMaterialFlags::ENVIRONMENT_MULTI_PROBE;
-        mMaterialEntity.EnvironmentSingleProbeIndex = 0;
+
         if (updateData)
         {
             update();

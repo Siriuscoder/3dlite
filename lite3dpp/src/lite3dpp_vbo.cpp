@@ -81,6 +81,12 @@ namespace lite3dpp
         }
     }
 
+    void VBO::copyFrom(const VBO &source, size_t sourceOffset, size_t destinationOffset, size_t size)
+    {
+        if (!lite3d_vbo_copy(&source.mVBO, &mVBO, sourceOffset, destinationOffset, size))
+            LITE3D_THROW("Failed to copy GPU buffer data");
+    }
+
     void VBO::replaceData(const void *buffer, size_t size)
     {
         if (!valid())
@@ -125,6 +131,11 @@ namespace lite3dpp
         {
             setBufferSizeBytes(size);
         }
+
+        if (mVBO.vboID > 0)
+        {
+            lite3d_vbo_set_label(&mVBO, getName().c_str());
+        }
     }
     
     void VBOResource::unloadImpl()
@@ -145,4 +156,3 @@ namespace lite3dpp
         }
     }
 }
-

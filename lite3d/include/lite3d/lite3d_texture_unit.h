@@ -104,6 +104,7 @@
 #define LITE3D_TEXTURE_INTERNAL_RGB5_A1         0x8057
 #define LITE3D_TEXTURE_INTERNAL_RGBA8           0x8058
 #define LITE3D_TEXTURE_INTERNAL_RGBA8_SNORM     0x8F97
+#define LITE3D_TEXTURE_INTERNAL_RGBA16_SNORM    0x8F9B
 #define LITE3D_TEXTURE_INTERNAL_RGB10_A2        0x8059
 #define LITE3D_TEXTURE_INTERNAL_RGB10_A2UI      0x906F
 #define LITE3D_TEXTURE_INTERNAL_RGBA12          0x805A
@@ -170,10 +171,18 @@ typedef struct lite3d_texture_technique_settings
     uint8_t useDepthFormat;
 } lite3d_texture_technique_settings;
 
+/* Texture state and internal component representation. Allocated textures default to unsigned normalized. */
+#define LITE3D_TEXTURE_FLAG_USE_HANDLE          (1u << 0)
+#define LITE3D_TEXTURE_FLAG_BUFFER              (1u << 1)
+#define LITE3D_TEXTURE_FLAG_COMPRESSED          (1u << 2)
+#define LITE3D_TEXTURE_FLAG_NORMALIZED          (1u << 3)
+#define LITE3D_TEXTURE_FLAG_SIGNED              (1u << 4)
+
 typedef struct lite3d_texture_unit
 {
     uint32_t textureID;
     uint32_t textureTarget;
+    uint32_t flags;
     int32_t dataFormat;
     int32_t internalFormat;
     int32_t imageType;
@@ -188,14 +197,14 @@ typedef struct lite3d_texture_unit
     int16_t minFilter;
     int16_t magFilter;
     uint8_t wrapping;
-    uint8_t compressed;
     int32_t samples;
     lite3d_vbo tbo;
-    uint8_t isTextureBuffer;
-    int8_t useHandle;
     uint64_t handle;
     void *userdata;
 } lite3d_texture_unit;
+
+/* Return NORMALIZED/SIGNED flags for an internal format; other texture state bits are not included. */
+LITE3D_CEXPORT uint32_t lite3d_texture_unit_format_flags(uint32_t internalFormat);
 
 LITE3D_CEXPORT void lite3d_texture_technique_add_image_filter(lite3d_image_filter *filter);
 LITE3D_CEXPORT void lite3d_texture_technique_reset_filters(void);

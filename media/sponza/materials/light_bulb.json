@@ -12,7 +12,7 @@
   "EmissionStrength": {
     "Name": "EmissionStrength",
     "Type": "float",
-    "Value": 20.0
+    "Value": 5.0
   },
   "Metallic": {
     "Value": 0.0
@@ -24,9 +24,8 @@
     "Value": 1.0
   },
   "EnvironmentProbeTexture": {
-    "Name": "EnvironmentProbe",
-    "TextureName": "SponzaDeffered_PrefilteredEnvironmentMultiProbe.texture",
-    "Type": "sampler"
+    "Probe": "SponzaDeffered_PrefilteredEnvironmentProbes.texture",
+    "ProbeDepth": "SponzaDeffered_EnvironmentProbesDepth.texture"
   },
   "Passes": [
     {
