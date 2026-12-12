@@ -100,7 +100,8 @@ void main()
     ldr = contrastColor(ldr);
     ldr = saturationColor(ldr);
     // sRGB
-    ldr = linearToSRGB(clamp(ldr, 0.0, 1.0));
+    ldr = linearToSRGB(ldr);
+    ldr = clamp(ldr, 0.0, 1.0);
     // compute luma
     float luma = dot(ldr, vec3(0.299, 0.587, 0.114));
     // Write to output

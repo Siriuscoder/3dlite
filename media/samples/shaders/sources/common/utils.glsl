@@ -277,18 +277,22 @@ float linearizeDepth(float z, float near, float far)
 // SRGB -> Linear gamma correction
 vec3 SRGBToLinear(vec3 color)
 {
+    color = max(color, vec3(0.0));
+
     vec3 linearLow  = color / 12.92;
-    vec3 linearHigh = pow((color + 0.055) / 1.055, vec3(2.2));
-    vec3 isHigh     = step(0.0404482362771082, color);
+    vec3 linearHigh = pow((color + 0.055) / 1.055, vec3(2.4));
+    vec3 isHigh     = step(0.04045, color);
     return mix(linearLow, linearHigh, isHigh);
 }
 
 // Linear -> SRGB gamma correction
 vec3 linearToSRGB(vec3 color)
 {
+    color = max(color, vec3(0.0));
+
     vec3 srgbLow  = color * 12.92;
-    vec3 srgbHigh = 1.055 * pow(color, vec3(1.0 / 2.2)) - 0.055;
-    vec3 isHigh   = step(0.00313066844250063, color);
+    vec3 srgbHigh = 1.055 * pow(color, vec3(1.0 / 2.4)) - 0.055;
+    vec3 isHigh   = step(0.0031308, color);
     return mix(srgbLow, srgbHigh, isHigh);
 }
 
@@ -342,8 +346,7 @@ vec3 ACESTonemapping(vec3 x)
     vec3 b = color * (0.983729 * color + 0.4329510) + 0.238081;
     color = a / b;
 
-    color = ACESOutputMat * color;
-    return clamp(color, 0.0, 1.0);
+    return ACESOutputMat * color;
 }
 
 vec3 brightnessColor(vec3 color)

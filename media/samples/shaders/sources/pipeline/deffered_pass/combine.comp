@@ -50,8 +50,8 @@ void main()
         probesIndirect = EvaluateIBL(surface, angular);
     }
 
-    vec3 totalDiffuse = texelFetch(DiffuseMap, pixelCoord, 0).rgb;
-    vec3 totalSpecular = texelFetch(SpecularMap, pixelCoord, 0).rgb;
+    vec3 totalDiffuse = texture(DiffuseMap, uv).rgb;
+    vec3 totalSpecular = texture(SpecularMap, uv).rgb;
 
     if (SSGIEnabled != 0)
     {
