@@ -21,6 +21,49 @@
 #include <lite3d/lite3d_mesh_codec.h>
 #include <lite3d/lite3d_mesh_assimp_loader.h>
 
+class BufferCopy_Test : public Lite3dCommon
+{
+public:
+
+    static int copyToUniformBufferTest(void *userdata)
+    {
+        lite3d_vbo source = {}, destination = {};
+        const uint32_t input[] = { 11, 22, 33, 44 };
+        const uint32_t initial[] = { 1, 2, 3, 4, 5, 6 };
+        uint32_t output[6] = {};
+
+        EXPECT_TRUE(lite3d_vbo_init(&source, LITE3D_VBO_STATIC_DRAW));
+        EXPECT_TRUE(lite3d_ubo_init(&destination, LITE3D_VBO_DYNAMIC_DRAW));
+        EXPECT_TRUE(lite3d_vbo_buffer_alloc(&source, input, sizeof(input)));
+        EXPECT_TRUE(lite3d_vbo_buffer_alloc(&destination, initial, sizeof(initial)));
+
+        EXPECT_TRUE(lite3d_vbo_copy(&source, &destination, sizeof(uint32_t),
+            2 * sizeof(uint32_t), 2 * sizeof(uint32_t)));
+        EXPECT_TRUE(lite3d_vbo_get_buffer(&destination, output, 0, sizeof(output)));
+        const uint32_t expected[] = { 1, 2, 22, 33, 5, 6 };
+        EXPECT_EQ(memcmp(output, expected, sizeof(expected)), 0);
+
+        EXPECT_FALSE(lite3d_vbo_copy(&source, &destination, sizeof(input), 0, 1));
+        EXPECT_FALSE(lite3d_vbo_copy(&source, &destination, 0, sizeof(initial), 1));
+        EXPECT_FALSE(lite3d_vbo_copy(&source, &destination, SIZE_MAX, 0, 1));
+        EXPECT_FALSE(lite3d_vbo_copy(&source, &destination, 0, 0, SIZE_MAX));
+        EXPECT_FALSE(lite3d_vbo_copy(&destination, &destination, 0,
+            sizeof(uint32_t), 2 * sizeof(uint32_t)));
+        EXPECT_TRUE(lite3d_vbo_copy(&source, &destination, sizeof(input), sizeof(initial), 0));
+        EXPECT_TRUE(lite3d_vbo_copy(&destination, &destination, 0,
+            4 * sizeof(uint32_t), 2 * sizeof(uint32_t)));
+        EXPECT_TRUE(lite3d_vbo_get_buffer(&destination, output, 0, sizeof(output)));
+        EXPECT_EQ(output[4], 1u);
+        EXPECT_EQ(output[5], 2u);
+
+        lite3d_vbo_purge(&source);
+        lite3d_vbo_purge(&destination);
+        return LITE3D_FALSE;
+    }
+};
+
+LITE3D_GTEST_DECLARE(BufferCopy_Test, copyToUniformBuffer, copyToUniformBufferTest)
+
 #ifdef INCLUDE_ASSIMP
 
 class VBO_Test : public Lite3dCommon

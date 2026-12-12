@@ -729,8 +729,8 @@ namespace lite3dpp_pipeline {
 
             combineConfigParams.emplace_back(ConfigurationWriter()
                 .set(L"Name", "EnvProbesData")
-                .set(L"SSBOName",  mGIProbeManager->getProbeBufferName())
-                .set(L"Type", "SSBO"));
+                .set(L"UBOName",  mGIProbeManager->getProbeBufferName())
+                .set(L"Type", "UBO"));
             combineConfigParams.emplace_back(ConfigurationWriter()
                 .set(L"Name", "BrdfLUT")
                 .set(L"TextureName", mGIProbeManager->getBrdfLUTName())

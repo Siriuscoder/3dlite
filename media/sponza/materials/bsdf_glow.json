@@ -92,8 +92,8 @@
         },
         {
           "Name":"EnvProbesData",
-          "SSBOName":"SponzaDeffered_EnvProbesData",
-          "Type":"SSBO"
+          "UBOName":"SponzaDeffered_EnvProbesData",
+          "Type":"UBO"
         },
         {
           "Name":"EnvProbesIndex",

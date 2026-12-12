@@ -13,7 +13,7 @@ uniform samplerCubeArray EnvironmentProbeDepth;
 #ifdef LITE3D_ENV_PROBE_MAX
 
 uniform sampler2D BrdfLUT;
-layout(std430) readonly buffer EnvProbesData
+layout(std140) uniform EnvProbesData
 {
     EnvironmentProbeStruct probes[LITE3D_ENV_PROBE_MAX];
 };
@@ -406,4 +406,3 @@ SufraceLighting EvaluateIBL(in Surface surface, in AngularInfo angular)
 
     return result;
 }
- 

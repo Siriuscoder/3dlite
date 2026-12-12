@@ -84,8 +84,8 @@
         },
         {
           "Name":"EnvProbesData",
-          "SSBOName":"SandboxPipeline_EnvProbesData",
-          "Type":"SSBO"
+          "UBOName":"SandboxPipeline_EnvProbesData",
+          "Type":"UBO"
         },
         {
           "Name":"Eye",
@@ -169,8 +169,8 @@
         },
         {
           "Name":"EnvProbesData",
-          "SSBOName":"SandboxPipeline_EnvProbesData",
-          "Type":"SSBO"
+          "UBOName":"SandboxPipeline_EnvProbesData",
+          "Type":"UBO"
         },
         {
           "Name":"EnvProbesIndex",

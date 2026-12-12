@@ -51,6 +51,9 @@ public:
     };
 #pragma pack(pop)
 
+    static_assert(sizeof(ProbeRawEntity) == 176 && offsetof(ProbeRawEntity, sh) == 16 &&
+        offsetof(ProbeRawEntity, flags) == 160, "Probe data must match the GLSL std140 layout");
+
     class EnvProbe;
 
     class LITE3DPP_PIPELINE_EXPORT HintNode : public SceneNodeObserver, public Noncopiable
@@ -139,7 +142,8 @@ protected:
     uint32_t mMaxProbeBatchCount = 0;
     String mPipelineName;
     String mShaderPackage;
-    VBOResource *mProbesBuffer = nullptr;
+    UBO *mProbesBuffer = nullptr;
+    SSBO *mProbeSHBuffer = nullptr;
     VBOResource *mProbesIndexBuffer = nullptr;
     RenderTarget *mEnvironmentProbeColorPass = nullptr;
     TextureImage *mEnvironmentProbeColor = nullptr;

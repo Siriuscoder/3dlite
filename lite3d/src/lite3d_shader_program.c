@@ -371,7 +371,8 @@ static int lite3d_shader_program_ssbo_set(
     if (p->parameter->direction == LITE3D_SHADER_PARAMETER_DIRECTION_OUTPUT || 
         p->parameter->direction == LITE3D_SHADER_PARAMETER_DIRECTION_INOUT)
     {
-        program->syncFlags |= GL_SHADER_STORAGE_BARRIER_BIT;
+        /* Make shader writes visible to subsequent buffer copies and CPU buffer operations too. */
+        program->syncFlags |= GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT;
     }
 
     return LITE3D_TRUE;

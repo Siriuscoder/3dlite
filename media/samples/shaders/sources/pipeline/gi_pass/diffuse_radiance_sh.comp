@@ -10,9 +10,9 @@ layout(std140, binding = 1) uniform ProbesIndex
     ivec4 probesIndex[LITE3D_ENV_PROBE_MAX / 4 + 1];
 };
 
-layout(std430, binding = 2) buffer ProbesData
+layout(std430, binding = 2) writeonly buffer ProbeSHCoefficients
 {
-    EnvironmentProbeStruct probes[];
+    vec4 probeSH[];
 };
 
 shared vec3 partial[LITE3D_SH_THREADS][LITE3D_SH_COEFFS];
@@ -30,7 +30,7 @@ void main()
 
     // Реальный индекс пробы.
     const uint probeWorkIndex = workIndex + 1u;
-    const int probeIndex = probesIndex[probeWorkIndex/4][int(mod(probeWorkIndex, 4))];
+    const int probeIndex = probesIndex[probeWorkIndex/4][probeWorkIndex % 4];
 
     for (uint k = 0u; k < LITE3D_SH_COEFFS; ++k)
         partial[tid][k] = vec3(0.0);
@@ -72,7 +72,7 @@ void main()
         for (uint k = 0u; k < LITE3D_SH_COEFFS; ++k)
         {
             vec3 coeff = partial[0][k] * weight;
-            probes[probeIndex].sh[k] = vec4(coeff, 0.0);
+            probeSH[workIndex * LITE3D_SH_COEFFS + k] = vec4(coeff, 0.0);
         }
     }
 }

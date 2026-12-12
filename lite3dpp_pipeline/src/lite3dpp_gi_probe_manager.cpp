@@ -77,14 +77,19 @@ void GIProbeManager::initialize()
     }
 
     // Буфер под информацию о пробниках 
-    mProbesBuffer = mMain.getResourceManager().queryResourceFromJson<SSBO>(mPipelineName + "_EnvProbesData",
+    mProbesBuffer = mMain.getResourceManager().queryResourceFromJson<UBO>(mPipelineName + "_EnvProbesData",
         "{\"Dynamic\": true}", &mPipeline);
     mProbesBuffer->extendBufferBytes(sizeof(ProbeRawEntity) * mProbeCount);
 
     // Буфер индексов для обновления пробников
     mProbesIndexBuffer = mMain.getResourceManager().queryResourceFromJson<UBO>(mPipelineName + "_EnvProbesIndex",
         "{\"Dynamic\": true}", &mPipeline);
-    mProbesIndexBuffer->extendBufferBytes(sizeof(decltype(mProbesIndex)::value_type) * LITE3D_ALIGN(mMaxProbeBatchCount + 1, 4));
+    mProbesIndexBuffer->extendBufferBytes(sizeof(decltype(mProbesIndex)::value_type) * LITE3D_ALIGN(mProbeCount + 1, 4));
+
+    // UBOs are read-only in shaders; compute SH into a separate output buffer before copying to probe data.
+    mProbeSHBuffer = mMain.getResourceManager().queryResourceFromJson<SSBO>(mPipelineName + "_EnvProbeSHCoefficients",
+        "{\"Dynamic\": true}", &mPipeline);
+    mProbeSHBuffer->extendBufferBytes(sizeof(ProbeRawEntity::sh) * mMaxProbeBatchCount);
 
     createProbePass(config);
     createPrefilterShader(config);
@@ -135,9 +140,13 @@ void GIProbeManager::integrateGGX()
 
 void GIProbeManager::calculateProbeBatchCount()
 {
-    int maxGeometryOutputVertices, maxGeometryTotalOutputComponents, SSBOMaxSize;
+    int maxGeometryOutputVertices, maxGeometryTotalOutputComponents, UBOMaxSize;
     lite3d_shader_program_get_limitations(&maxGeometryOutputVertices, nullptr, &maxGeometryTotalOutputComponents);
-    lite3d_vbo_get_limitations(nullptr, nullptr, &SSBOMaxSize);
+    lite3d_vbo_get_limitations(&UBOMaxSize, nullptr, nullptr);
+    if (UBOMaxSize <= 0)
+    {
+        LITE3D_THROW("Environment probes require uniform buffer support");
+    }
 
     // Число компонент на одну вершину в геометрическом шейдере для рендера пробников
     // Константа связана с кодом шейдера!!!
@@ -146,7 +155,7 @@ void GIProbeManager::calculateProbeBatchCount()
     uint32_t b = maxGeometryOutputVertices / (3 * 6);
     mMaxProbeBatchCount = std::min(a, b);
 
-    uint32_t maxPossibleProbeCount = SSBOMaxSize / sizeof(ProbeRawEntity);
+    uint32_t maxPossibleProbeCount = UBOMaxSize / sizeof(ProbeRawEntity);
     uint32_t maxProbeCount = std::min(maxPossibleProbeCount, MaxProbeCount);
 
     if (mProbeCount > maxProbeCount)
@@ -156,7 +165,8 @@ void GIProbeManager::calculateProbeBatchCount()
     }
 
     ShaderProgram::addGlobalDefinition("LITE3D_ENV_PROBE_GS_MAX_VERTICES", std::to_string(mMaxProbeBatchCount * 3 * 6));
-    ShaderProgram::addGlobalDefinition("LITE3D_ENV_PROBE_MAX", std::to_string(maxProbeCount));
+    // The declared uniform block must fit the backing buffer, not the hardware's maximum capacity.
+    ShaderProgram::addGlobalDefinition("LITE3D_ENV_PROBE_MAX", std::to_string(mProbeCount));
 }
 
 void GIProbeManager::createProbePass(const ConfigurationReader &config)
@@ -258,8 +268,8 @@ void GIProbeManager::createDiffuseRadianceShader()
             .set(L"Name", "EnvironmentProbes")
             .set(L"TextureName", mEnvironmentProbeColor->getName()),
         ConfigurationWriter().set(L"Type", "SSBO")
-            .set(L"Name", "ProbesData")
-            .set(L"SSBOName", getProbeBufferName()),
+            .set(L"Name", "ProbeSHCoefficients")
+            .set(L"SSBOName", mProbeSHBuffer->getName()),
         ConfigurationWriter().set(L"Type", "UBO")
             .set(L"Name", "ProbesIndex")
             .set(L"UBOName", getProbeIndexBufferName())
@@ -388,6 +398,13 @@ void GIProbeManager::postUpdate(RenderTarget *rt)
 
     // Recalc diffuse radiance SH coeffs foreach every affected probe in one dispatch call
     mDiffuseRadianceSHShader->dispatch(static_cast<uint32_t>(mProbesIndex.size() - 1), 1, 1);
+
+    // Copy only the updated coefficients on the GPU, preserving probe positions and flags in the UBO.
+    for (size_t i = 1; i < mProbesIndex.size(); ++i)
+    {
+        mProbesBuffer->copyFrom(*mProbeSHBuffer, (i - 1) * sizeof(ProbeRawEntity::sh),
+            mProbesIndex[i] * sizeof(ProbeRawEntity) + offsetof(ProbeRawEntity, sh), sizeof(ProbeRawEntity::sh));
+    }
 }
 
 GIProbeManager::EnvProbe *GIProbeManager::addProbe(const kmVec3 &position, EnvProbeFlags flags)
