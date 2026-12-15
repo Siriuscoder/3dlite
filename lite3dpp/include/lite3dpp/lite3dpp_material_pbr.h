@@ -33,7 +33,7 @@ namespace lite3dpp
         NORMAL_MAPPING_TANGENT_BITANGENT = 1u << 1,
         ENVIRONMENT_TEXTURE = 1u << 2,
         ENVIRONMENT_MULTI_PROBE  = 1u << 3,
-        ENVIRONMENT_SINGLE_PROBE = 1u << 4
+        SPECULAR_PARALLAX_CORRECTION = 1u << 4
     };
 
     enum class TextureFlags : uint32_t
@@ -52,7 +52,12 @@ namespace lite3dpp
         SPECULAR_ROUGNESS_METALLIC = 1u << 10,
         ROUGNESS_METALLIC = 1u << 11,
         ENVIRONMENT = 1u << 12,
-        ENVIRONMENT_PROBE = 1u << 13
+        ENVIRONMENT_PROBE = 1u << 13,
+        USE_HANDLE = 1u << 14,
+        BUFFER = 1u << 15,
+        COMPRESSED = 1u << 16,
+        NORMALIZED = 1u << 17,
+        SIGNED = 1u << 18
     };
 
     LITE3D_DECLARE_ENUM_OPERATORS(PBRMaterialFlags);
@@ -101,12 +106,15 @@ namespace lite3dpp
             float Ior;
             float EmissionStrength;
             float EnvironmentUVScale;
-            uint32_t EnvironmentSingleProbeIndex;
+            int32_t EnvironmentSingleProbeIndex;
             float Sheen;
+            float SubSurfaceScattering;
             PBRMaterialFlags Flags = PBRMaterialFlags::EMPTY;
+            uint32_t reserved[3];
             TextureHandleRaw Textures[8];
             TextureHandleRaw Environment;
             TextureHandleRaw EnvironmentProbe;
+            TextureHandleRaw EnvironmentProbeDepth;
         };
 
 #pragma pack(pop)
@@ -131,17 +139,19 @@ namespace lite3dpp
         LITE3D_DECLARE_PBR_MATERIAL_FIELD(float, Ior);
         LITE3D_DECLARE_PBR_MATERIAL_FIELD(float, EmissionStrength);
         LITE3D_DECLARE_PBR_MATERIAL_FIELD(float, EnvironmentUVScale);
-        LITE3D_DECLARE_PBR_MATERIAL_FIELD(uint32_t, EnvironmentSingleProbeIndex);
+        LITE3D_DECLARE_PBR_MATERIAL_FIELD(int32_t, EnvironmentSingleProbeIndex);
         LITE3D_DECLARE_PBR_MATERIAL_FIELD(float, Sheen);
+        LITE3D_DECLARE_PBR_MATERIAL_FIELD(float, SubSurfaceScattering);
         LITE3D_DECLARE_PBR_MATERIAL_FIELD(PBRMaterialFlags, Flags);
 
         void setTexture(Texture *texture, TextureFlags flags, size_t index, bool updateData = true);
         void setEnvironmentTexture(Texture *texture, bool updateData);
-        void setEnvironmentProbeTexture(Texture *texture, bool updateData);
+        void setEnvironmentProbeTexture(Texture *texture, Texture *textureDepth, bool updateData);
         void update();
 
     protected:
 
+        TextureHandleRaw makeTextureHandle(Texture *texture, TextureFlags flags);
         virtual void loadFromConfigImpl(const ConfigurationReader &helper) override;
 
     protected:

@@ -11,10 +11,10 @@
         "Extent": 2048,
         "SpotShadowCacheMaxCount": 2
     },
-    "SSAO": 
+    "GI":
     {
-        "AORadius": 0.15,
-        "FramebufferScale": 2
+        "SSAO": true,
+        "SSGI": true
     },
     "BLOOM": 
     {

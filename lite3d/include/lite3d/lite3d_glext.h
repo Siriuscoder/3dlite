@@ -26,6 +26,7 @@ int lite3d_check_vertex_buffer_object(void);
 int lite3d_check_copy_buffer(void);
 int lite3d_check_copy_image(void);
 int lite3d_check_texture_compression_rgtc(void);
+int lite3d_check_texture_compression_bptc(void);
 int lite3d_check_texture_compression_s3tc(void);
 int lite3d_check_texture_filter_anisotropic(void);
 int lite3d_check_map_buffer(void);

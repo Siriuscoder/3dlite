@@ -1,0 +1,6 @@
+{
+    "Sources":
+    [
+        "samples:shaders/sources/pipeline/postprocess_pass/auto_exposure.comp"
+    ]
+}

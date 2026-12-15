@@ -687,6 +687,46 @@ int lite3d_vbo_get_buffer(const struct lite3d_vbo *vbo,
 #endif
 }
 
+int lite3d_vbo_copy(const struct lite3d_vbo *source, struct lite3d_vbo *destination,
+    size_t sourceOffset, size_t destinationOffset, size_t size)
+{
+    SDL_assert(source);
+    SDL_assert(destination);
+
+    if (!lite3d_check_copy_buffer())
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: Buffer copying is not supported",
+            LITE3D_CURRENT_FUNCTION);
+        return LITE3D_FALSE;
+    }
+
+    if (!source->vboID || !destination->vboID || sourceOffset > source->size ||
+        destinationOffset > destination->size || size > source->size - sourceOffset ||
+        size > destination->size - destinationOffset)
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: Invalid buffer or copy range",
+            LITE3D_CURRENT_FUNCTION);
+        return LITE3D_FALSE;
+    }
+
+    if (source->vboID == destination->vboID && size > 0 &&
+        (sourceOffset < destinationOffset ? destinationOffset - sourceOffset < size :
+            sourceOffset - destinationOffset < size))
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: Buffer copy ranges overlap",
+            LITE3D_CURRENT_FUNCTION);
+        return LITE3D_FALSE;
+    }
+
+    lite3d_misc_gl_error_stack_clean();
+    glBindBuffer(GL_COPY_READ_BUFFER, source->vboID);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, destination->vboID);
+    glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, sourceOffset, destinationOffset, size);
+    glBindBuffer(GL_COPY_READ_BUFFER, 0);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    return LITE3D_CHECK_GL_ERROR ? LITE3D_FALSE : LITE3D_TRUE;
+}
+
 int lite3d_vbo_subbuffer_extend(struct lite3d_vbo *vbo, 
     const void *buffer, size_t offset, size_t size)
 {
@@ -728,3 +768,18 @@ int lite3d_vbo_buffer_set(struct lite3d_vbo *vbo,
 
     return LITE3D_TRUE;
 }
+
+void lite3d_vbo_set_label(const struct lite3d_vbo *vbo, const char *label)
+{
+    SDL_assert(vbo);
+
+#ifndef GLES
+    if (lite3d_check_debug_context())
+    {
+        lite3d_vbo_bind(vbo);
+        glObjectLabel(GL_BUFFER, vbo->vboID, -1, label);
+        lite3d_vbo_unbind(vbo);
+    }
+#endif
+}
+

@@ -1,0 +1,9 @@
+{
+    "Sources": 
+    [
+        // Standard shaders with params customization
+        "samples:shaders/sources/pipeline/deffered_pass/combine.comp,area_lights:shaders/sources/inc/params.def",
+        "samples:shaders/sources/gi/const_ambient.comp,area_lights:shaders/sources/inc/params.def",
+        "samples:shaders/sources/common/common.comp,area_lights:shaders/sources/inc/params.def"
+    ]
+}

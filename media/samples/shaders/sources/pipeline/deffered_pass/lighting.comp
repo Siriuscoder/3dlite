@@ -1,0 +1,58 @@
+#include "samples:shaders/sources/common/common_inc.glsl"
+
+layout(local_size_x = LITE3D_LIGHT_COMPUTE_THREADS_X, local_size_y = LITE3D_LIGHT_COMPUTE_THREADS_Y, local_size_z = 1) in;
+layout(binding = 0, rgba32f) uniform writeonly image2D DiffuseOutput;
+layout(binding = 1, rgba32f) uniform writeonly image2D SpecularOutput;
+
+layout(std140) uniform LightSources
+{
+    LightSource lights[LITE3D_MAX_LIGHT_COUNT];
+};
+
+layout(std140) uniform LightIndexes
+{
+    ivec4 lightsIndexes[LITE3D_MAX_LIGHT_COUNT];
+};
+
+#include "samples:shaders/sources/pbr/direct.glsl"
+
+void main()
+{
+    const ivec2 pixelCoord = ivec2(gl_GlobalInvocationID.xy);
+    const ivec2 bounds = ivec2(imageSize(DiffuseOutput).xy);
+
+    // Skip unnecessary shader calls
+    if (any(greaterThanEqual(pixelCoord, bounds)))
+        return;
+
+    Surface surface;
+    if (!restoreSurface(pixelCoord, surface))
+    {
+        imageStore(DiffuseOutput, pixelCoord, vec4(0.0));
+        imageStore(SpecularOutput, pixelCoord, vec4(0.0));
+        return;
+    }
+
+    SufraceLighting direct = SufraceLighting(vec3(0.0), vec3(0.0), vec3(0.0));
+
+    AngularInfo angular;
+    angularInfoInit(angular, surface);
+
+    int count = lightsIndexes[0].x;
+    for (int i = 1; i <= count; ++i)
+    {
+        int index = lightsIndexes[i / 4][i % 4];
+        SufraceLighting sl = EvaluateDirectLight(lights[index], surface, angular);
+
+        direct.diffuse += sl.diffuse;
+        direct.specular += sl.specular;
+    }
+
+    // Total sum
+    vec3 totalDiffuse = direct.diffuse + surface.material.emission.rgb;
+    vec3 totalSpecular = direct.specular;
+    //vec3 total = clamp(surface.bentNormal * 0.5 + 0.5, 0.0, 1.0);
+    //vec3 total = vec3(surface.ao);
+    imageStore(DiffuseOutput, pixelCoord, vec4(totalDiffuse, 1.0));
+    imageStore(SpecularOutput, pixelCoord, vec4(totalSpecular, 1.0));
+}

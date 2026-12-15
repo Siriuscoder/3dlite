@@ -158,6 +158,15 @@ int lite3d_check_texture_compression_rgtc(void)
 #endif
 }
 
+int lite3d_check_texture_compression_bptc(void)
+{
+#ifdef GLES
+    return SDL_GL_ExtensionSupported("GL_EXT_texture_compression_bptc") == SDL_TRUE;
+#else
+    return GLEW_EXT_texture_compression_bptc || GLEW_ARB_texture_compression_bptc || GLEW_VERSION_4_2;
+#endif
+}
+
 int lite3d_check_texture_compression_s3tc(void)
 {
 #ifdef GLES

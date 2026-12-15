@@ -1,0 +1,9 @@
+{
+    "Sources": 
+    [
+        // Standard shaders with params customization
+        "samples:shaders/sources/pipeline/deffered_pass/combine.comp,animation:shaders/sources/inc/params.def",
+        "samples:shaders/sources/gi/image_based_full.comp,animation:shaders/sources/inc/params.def",
+        "samples:shaders/sources/common/common.comp,animation:shaders/sources/inc/params.def"
+    ]
+}

@@ -38,6 +38,7 @@ namespace lite3dpp
         void replaceData(const void *buffer, size_t size) override;
         BufferScopedMapper map(BufferScopedMapper::BufferScopedMapperLockType lockType) override;
         bool valid() const override;
+        void copyFrom(const VBO &source, size_t sourceOffset, size_t destinationOffset, size_t size);
 
     private:
 

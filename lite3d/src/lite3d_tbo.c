@@ -113,7 +113,7 @@ int lite3d_texture_buffer_init(lite3d_texture_unit *textureUnit,
         return LITE3D_FALSE;
     }
     
-    textureUnit->isTextureBuffer = LITE3D_TRUE;
+    textureUnit->flags = LITE3D_TEXTURE_FLAG_BUFFER | lite3d_texture_unit_format_flags(bf);
     textureUnit->internalFormat = bf;
     return LITE3D_TRUE;
 }

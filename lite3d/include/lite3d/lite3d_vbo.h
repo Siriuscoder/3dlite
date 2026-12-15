@@ -77,11 +77,15 @@ LITE3D_CEXPORT int lite3d_vbo_subbuffer(struct lite3d_vbo *vbo,
     const void *buffer, size_t offset, size_t size);
 LITE3D_CEXPORT int lite3d_vbo_get_buffer(const struct lite3d_vbo *vbo, 
     void *buffer, size_t offset, size_t size);
+/* Copy a byte range between GPU buffers without reading it back to the CPU. */
+LITE3D_CEXPORT int lite3d_vbo_copy(const struct lite3d_vbo *source,
+    struct lite3d_vbo *destination, size_t sourceOffset, size_t destinationOffset, size_t size);
 LITE3D_CEXPORT int lite3d_vbo_subbuffer_extend(struct lite3d_vbo *vbo, 
     const void *buffer, size_t offset, size_t size);
 LITE3D_CEXPORT int lite3d_vbo_buffer_set(struct lite3d_vbo *vbo, 
     const void *buffer, size_t size);
-
+LITE3D_CEXPORT void lite3d_vbo_set_label(const struct lite3d_vbo *vbo, \
+    const char *label);
 
 #endif	/* LITE3D_VBO_H */
 

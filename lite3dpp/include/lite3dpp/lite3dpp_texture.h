@@ -36,7 +36,7 @@ namespace lite3dpp
         LITE3D_DECLARE_PTR_METHODS(lite3d_texture_unit, mTexture)
 
         inline bool isTextureBuffer()
-        { return mTexture.isTextureBuffer == LITE3D_TRUE; }
+        { return (mTexture.flags & LITE3D_TEXTURE_FLAG_BUFFER) != 0; }
 
         size_t usedVideoMemBytes() const override;
 

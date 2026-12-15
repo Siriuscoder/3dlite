@@ -384,6 +384,8 @@ namespace lite3dpp
                     renderFlags |= LITE3D_RENDER_DEPTH_OUTPUT;
                 if (renderTargetJson.getBool(L"StencilOutput", false))
                     renderFlags |= LITE3D_RENDER_STENCIL_OUTPUT;
+                if (renderTargetJson.getBool(L"PolygonOffset", false))
+                    renderFlags |= LITE3D_RENDER_POLYGON_OFFSET;
                 if (renderTargetJson.getBool(L"RenderInstancing", false))
                 {
                     // Инстансинг включен, но при этом мультирендер выключен
