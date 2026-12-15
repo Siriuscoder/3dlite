@@ -230,3 +230,7 @@
 #ifndef LITE3D_SSGI_RADIANCE_THRESHOLD
 #define LITE3D_SSGI_RADIANCE_THRESHOLD                  2.0
 #endif
+
+#ifndef LITE3D_EXPOSURE_POWER
+#define LITE3D_EXPOSURE_POWER                           0.5
+#endif

@@ -37,9 +37,9 @@
         "ChromaticAberration": true,
         "DynamicExposure":
         {
-            "ExposureMax": 12.0,
-            "ExposureMin": 1.0,
-            "ExposureBase": 0.5
+            "ExposureMax": 30.0,
+            "ExposureMin": 0.1,
+            "ExposureBase": 2.2
         }
     }
 }

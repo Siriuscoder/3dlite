@@ -1,7 +1,6 @@
 uniform mat4 CameraView; // Main camera view matrix
 uniform mat4 CameraProjection; // Main camera projection matrix
 uniform float Brightness;
-uniform float Exposure;
 uniform float Contrast;
 uniform float Saturation;
 uniform vec3 Eye;
@@ -297,24 +296,24 @@ vec3 linearToSRGB(vec3 color)
 }
 
 // Reinhard tone mapping
-vec3 reinhardTonemapping(vec3 x)
+vec3 reinhardTonemapping(vec3 x, float exposure)
 {
-    vec3 c = x * Exposure;
+    vec3 c = x * exposure;
     return c / (c + 1.0);
 }
 
 // Exposure tone mapping
-vec3 exponentTonemapping(vec3 x)
+vec3 exponentTonemapping(vec3 x, float exposure)
 {
-    return 1.0 - exp(-x * Exposure);
+    return 1.0 - exp(-x * exposure);
 }
 
 // Nautilus tone mapping
-vec3 nautilusACESTonemapping(vec3 x)
+vec3 nautilusACESTonemapping(vec3 x, float exposure)
 {
     // Nautilus fit of ACES
     // By Nolram
-    vec3 c = x * Exposure;
+    vec3 c = x * exposure;
     
     float a = 2.51;
     float b = 0.03;
@@ -324,9 +323,9 @@ vec3 nautilusACESTonemapping(vec3 x)
     return clamp((c * (a * c + b)) / (c * (y * c + d) + e), 0.0, 1.0);
 }
 
-vec3 ACESTonemapping(vec3 x)
+vec3 ACESTonemapping(vec3 x, float exposure)
 {
-    vec3 color = x * Exposure;
+    vec3 color = x * exposure;
 
     const mat3 ACESInputMat = mat3(
         vec3(0.59719, 0.07600, 0.02840),

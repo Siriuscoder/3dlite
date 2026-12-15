@@ -3,6 +3,13 @@
 layout(local_size_x = LITE3D_POSTPROCESS_THREADS_X, local_size_y = LITE3D_POSTPROCESS_THREADS_Y) in;
 layout(binding = 0, rgba16f) uniform writeonly image2D PostProcessOutput;
 
+layout(std430) readonly buffer ExposureState
+{
+    vec4 AdaptedExposure;
+};
+
+uniform int UseAutoExposure;
+uniform float Exposure;
 uniform sampler2D Combined;
 uniform sampler2D Bloom;
 
@@ -94,7 +101,8 @@ void main()
     // Apply bloom
     hdr = mix(hdr, texture(Bloom, uv).rgb, LITE3D_BLOOM_STRENGTH);
     // Tone mapping
-    vec3 ldr = ACESTonemapping(hdr);
+    float exposure = UseAutoExposure != 0 ? AdaptedExposure.x : Exposure;
+    vec3 ldr = ACESTonemapping(hdr, exposure);
     // Color correction
     ldr = brightnessColor(ldr);
     ldr = contrastColor(ldr);

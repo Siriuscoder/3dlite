@@ -28,7 +28,6 @@ namespace lite3dpp_pipeline {
         mPipeline(pipeline),
         mBloomPass(bloomPass)
     {
-        mMain.addObserver(this);
     }
 
     PostProcessPass::~PostProcessPass()
@@ -38,7 +37,6 @@ namespace lite3dpp_pipeline {
             mFXAAStage->removeObserver(this);
         }
 
-        mMain.removeObserver(this);
     }
 
     void PostProcessPass::initialize(TextureImage &combinedImage)
@@ -116,6 +114,23 @@ namespace lite3dpp_pipeline {
                 .set(L"Type", "sampler")
                 .set(L"TextureName", mBloomPass->getLastTexture().getName()));
         }
+
+        mExposureState = mMain.getResourceManager().queryResourceFromJson<SSBO>(
+            mPipeline.getName() + "_ExposureState", "{\"Dynamic\": true}", &mPipeline);
+        const float initialState[4] = {mExposure, 0.0f, 0.0f, 0.0f};
+        mExposureState->replaceData(initialState, sizeof(initialState));
+
+        if (mBloomPass && mDynamicExposureEnabled)
+            initializeAutoExposure();
+
+        postProcessVariables.emplace_back(ConfigurationWriter()
+            .set(L"Name", "UseAutoExposure")
+            .set(L"Value", mAutoExposureShader ? 1 : 0)
+            .set(L"Type", "int"));
+        postProcessVariables.emplace_back(ConfigurationWriter()
+            .set(L"Name", "ExposureState")
+            .set(L"SSBOName", mExposureState->getName())
+            .set(L"Type", "SSBO"));
 
         ConfigurationWriter shaderParams;
         shaderParams.set(L"Program", ConfigurationWriter()
@@ -199,20 +214,31 @@ namespace lite3dpp_pipeline {
         mBrightness = brightness;
     }
 
-    void PostProcessPass::frameBegin()
+    void PostProcessPass::initializeAutoExposure()
     {
-        if (mBloomPass && mDynamicExposureEnabled)
-        {
-            // Обновление экспозиции каждые 10 кадров
-            auto renderStats = mMain.getRenderStats();
-            if ((renderStats->framesCount % 10) == 0)
-            {
-                auto lumaAverage = mBloomPass->getLumaAverage();
-                auto exposure = mExposureBase / lumaAverage;
-                exposure = std::max(mExposureMin, std::min(mExposureMax, exposure));
-                updateExposure(exposure);
-            }
-        }
+        SDL_assert(mExposureState);
+
+        ConfigurationWriter shaderParams;
+        shaderParams.set(L"Program", ConfigurationWriter()
+            .set(L"Name", "auto_exposure.program")
+            .set(L"Path", "samples:shaders/json/auto_exposure.json"))
+            .set(L"Uniforms", stl<ConfigurationWriter>::vector {
+                ConfigurationWriter().set(L"Name", "MeterSource").set(L"Type", "sampler")
+                    .set(L"TextureName", mBloomPass->getMiddleTexture().getName()),
+                ConfigurationWriter().set(L"Name", "ExposureState").set(L"Type", "SSBO")
+                    .set(L"SSBOName", mExposureState->getName()),
+                ConfigurationWriter().set(L"Name", "ExposureMin").set(L"Type", "float")
+                    .set(L"Value", mExposureMin),
+                ConfigurationWriter().set(L"Name", "ExposureMax").set(L"Type", "float")
+                    .set(L"Value", mExposureMax),
+                ConfigurationWriter().set(L"Name", "ExposureBase").set(L"Type", "float")
+                    .set(L"Value", mExposureBase),
+                ConfigurationWriter().set(L"Name", "DeltaTime").set(L"Type", "float")
+                    .set(L"Value", 0.0f)
+            });
+
+        mAutoExposureShader = mMain.getResourceManager().queryResourceFromJson<ComputeShader>(
+            mPipeline.getName() + "_AutoExposure.comp", shaderParams.write(), &mPipeline);
     }
 
     bool PostProcessPass::beginSceneRender(Scene *scene, Camera *camera, const lite3d_scene_render_params *params)
@@ -223,6 +249,17 @@ namespace lite3dpp_pipeline {
             static_cast<float>(mMain.window()->height()), 0.0f });
 
         SDL_assert(mPostProcessShader);
+
+        if (mAutoExposureShader)
+        {
+            const auto now = std::chrono::steady_clock::now();
+            const float dt = mLastExposureUpdate == std::chrono::steady_clock::time_point{} ?
+                0.0f : std::chrono::duration<float>(now - mLastExposureUpdate).count();
+            mLastExposureUpdate = now;
+            mAutoExposureShader->getShaderParameters().setFloatParameter("DeltaTime", dt);
+            // The read/write SSBO binding adds a shader-storage barrier after dispatch.
+            mAutoExposureShader->dispatch(1, 1, 1);
+        }
 
         mPostProcessShader->getShaderParameters().setFloatParameter("Exposure", mExposure);
         mPostProcessShader->getShaderParameters().setFloatParameter("Contrast", mContrast);

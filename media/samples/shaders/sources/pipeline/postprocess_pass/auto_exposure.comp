@@ -1,0 +1,53 @@
+#include "samples:shaders/sources/common/common_inc.glsl"
+
+layout(local_size_x = 32) in;
+
+layout(std430) buffer ExposureState
+{
+    vec4 AdaptedExposure;
+};
+
+uniform sampler2D MeterSource;
+uniform float ExposureMin;
+uniform float ExposureMax;
+uniform float ExposureBase;
+uniform float DeltaTime;
+
+shared float LogLuma[64];
+
+void main()
+{
+    const uint lane = gl_LocalInvocationIndex;
+    const uint lanes = gl_WorkGroupSize.x;
+    const ivec2 bounds = textureSize(MeterSource, 0);
+    const uint count = uint(bounds.x) * uint(bounds.y);
+    if (count == 0u)
+        return;
+
+    // Match BloomPass::getLumaAverage() rather than changing the meter.
+    float logSum = 0.0;
+    for (uint i = lane; i < count; i += lanes)
+    {
+        ivec2 p = ivec2(i % uint(bounds.x), i / uint(bounds.x));
+        float luma = length(texelFetch(MeterSource, p, 0).rgb);
+        logSum += log(max(luma, FLT_EPSILON));
+    }
+    LogLuma[lane] = logSum;
+    barrier();
+
+    for (uint stride = lanes / 2u; stride != 0u; stride >>= 1u)
+    {
+        if (lane < stride)
+            LogLuma[lane] += LogLuma[lane + stride];
+        barrier();
+    }
+
+    if (lane == 0u)
+    {
+        float average = exp(LogLuma[0] / float(count));
+        float target = clamp(pow(ExposureBase / max(average, FLT_EPSILON), LITE3D_EXPOSURE_POWER), ExposureMin, ExposureMax);
+        float previous = AdaptedExposure.x;
+        float speed = target > previous ? 1.69 : 3.10;
+        AdaptedExposure.x = mix(previous, target, 1.0 - exp(-DeltaTime * speed));
+    }
+}

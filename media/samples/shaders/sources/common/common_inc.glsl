@@ -66,10 +66,10 @@ float linearizeDepth(float z, float near, float far);
 ////////////////////////////////////////////////////////////////////////////
 vec3 linearToSRGB(vec3 color);
 vec3 SRGBToLinear(vec3 color);
-vec3 reinhardTonemapping(vec3 x);
-vec3 exponentTonemapping(vec3 x);
-vec3 nautilusACESTonemapping(vec3 x);
-vec3 ACESTonemapping(vec3 x);
+vec3 reinhardTonemapping(vec3 x, float exposure);
+vec3 exponentTonemapping(vec3 x, float exposure);
+vec3 nautilusACESTonemapping(vec3 x, float exposure);
+vec3 ACESTonemapping(vec3 x, float exposure);
 vec3 brightnessColor(vec3 color);
 vec3 contrastColor(vec3 color);
 vec3 saturationColor(vec3 color);

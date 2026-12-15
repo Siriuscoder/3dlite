@@ -17,13 +17,15 @@
  *******************************************************************************/
 #pragma once 
 
+#include <chrono>
+
 #include <lite3dpp/lite3dpp_compute_shader.h>
 #include <lite3dpp_pipeline/lite3dpp_generator.h>
 
 namespace lite3dpp {
 namespace lite3dpp_pipeline {
 
-class LITE3DPP_PIPELINE_EXPORT PostProcessPass : public SceneObserver, public LifecycleObserver, public Noncopiable
+class LITE3DPP_PIPELINE_EXPORT PostProcessPass : public SceneObserver, public Noncopiable
 {
 public:
 
@@ -39,7 +41,7 @@ public:
 protected:
 
     void initializeFXAA();
-    void frameBegin() override;
+    void initializeAutoExposure();
     bool beginSceneRender(Scene *scene, Camera *camera, const lite3d_scene_render_params *params) override;
 
 protected:
@@ -55,9 +57,12 @@ protected:
     float mSaturation = 1.0;
     float mBrightness = 0.0;
     bool mDynamicExposureEnabled = false;
+    ComputeShader *mAutoExposureShader = nullptr;
+    std::chrono::steady_clock::time_point mLastExposureUpdate{};
     ComputeShader *mPostProcessShader = nullptr;
     TextureImage *mPostProcessOutput;
     Scene *mFXAAStage = nullptr;
+    SSBO *mExposureState = nullptr;
     Material *mFXAAStageMaterial = nullptr;
     uint32_t computeLocalThreadsX = 16;
     uint32_t computeLocalThreadsY = 16;
